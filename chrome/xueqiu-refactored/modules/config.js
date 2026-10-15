@@ -54,7 +54,7 @@ export const CONFIG = {
         TIMELINE_ITEM: '.status-list article.timeline__item',
         POST_CONTENT: '.timeline__item__content .content--description',
         USER_NAME: '.user-name',
-        LOADING_INDICATORS: '.status-list .loading, .status-list .loading-icon, .status-list .loading-text',
+        LOADING_INDICATORS: '.home-timeline .loading, .status-list .loading-icon, .status-list .loading-text',
         SYSTEM_MSG_ITEM: 'li[data-analytics-data*="系统消息"]'
     }
 };

@@ -37,7 +37,17 @@ function createAlarm(minIntervalSeconds = CONFIG.ALARM.MIN_INTERVAL, maxInterval
  * 管理闹钟生命周期（启动/停止）
  */
 async function manageAlarmLifecycle() {
-    const tabs = await chrome.tabs.query({ url: CONFIG.API.XUEQIU_BASE + "*" });
+    // 尝试多种 URL 匹配模式
+    let tabs = await chrome.tabs.query({ url: 'https://xueqiu.com/*' });
+    if (tabs.length === 0) {
+        tabs = await chrome.tabs.query({ url: 'https://*.xueqiu.com/*' });
+    }
+
+    logger.info(`查询到的雪球标签页数量: ${tabs.length}`);
+    if (tabs.length > 0) {
+        logger.info(`雪球标签页 URL: ${tabs.map(t => t.url).join(', ')}`);
+    }
+
     const settings = await StorageService.getSettings();
     const decision = MonitorEngine.shouldPerformCheck(settings, tabs.length);
 
@@ -50,7 +60,7 @@ async function manageAlarmLifecycle() {
 
     logger.info('检测到雪球页面，且关注列表监控已启用，确保闹钟正在运行。');
     createAlarm(settings.interval, settings.interval + 3);
-    
+
     const result = await StorageService.get('status');
     if (result.status && result.status.message === '等待雪球页面') {
         await StorageService.updateStatus('running', '监控已启动');
@@ -62,7 +72,14 @@ async function manageAlarmLifecycle() {
  */
 async function performCheck() {
     const settings = await StorageService.getSettings();
-    const tabs = await chrome.tabs.query({ url: CONFIG.API.XUEQIU_BASE + "*", status: "complete" });
+    // 尝试多种 URL 匹配模式
+    let tabs = await chrome.tabs.query({ url: 'https://xueqiu.com/*' });
+    if (tabs.length === 0) {
+        tabs = await chrome.tabs.query({ url: 'https://*.xueqiu.com/*' });
+    }
+
+    logger.info(`[检查] 查询到的雪球标签页数量: ${tabs.length}`);
+
     const decision = MonitorEngine.shouldPerformCheck(settings, tabs.length);
 
     if (!decision.shouldCheck) {

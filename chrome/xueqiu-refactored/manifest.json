@@ -26,12 +26,12 @@
   "web_accessible_resources": [
     {
       "resources": ["modules/*.js"],
-      "matches": ["https://xueqiu.com/*"]
+      "matches": ["https://*.xueqiu.com/*"]
     }
   ],
-  
+
   "host_permissions": [
-    "https://xueqiu.com/*",
+    "https://*.xueqiu.com/*",
     "http://118.89.62.149:8090/*"
   ],
   
@@ -42,7 +42,7 @@
   
   "content_scripts": [
     {
-      "matches": ["https://xueqiu.com/*"],
+      "matches": ["https://*.xueqiu.com/*"],
       "js": ["content.js"],
       "run_at": "document_start"
     }

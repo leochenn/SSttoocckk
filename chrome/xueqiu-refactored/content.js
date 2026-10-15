@@ -14,7 +14,7 @@ if (typeof window.contentScriptInjected === 'undefined') {
         TIMELINE_ITEM: '.status-list article.timeline__item',
         POST_CONTENT: '.timeline__item__content .content--description',
         USER_NAME: '.user-name',
-        LOADING_INDICATORS: '.status-list .loading, .status-list .loading-icon, .status-list .loading-text',
+        LOADING_INDICATORS: '.home-timeline .loading, .status-list .loading-icon, .status-list .loading-text',
         SYSTEM_MSG_ITEM: 'li[data-analytics-data*="系统消息"]'
     };
 
@@ -134,7 +134,8 @@ if (typeof window.contentScriptInjected === 'undefined') {
             await new Promise(resolve => setTimeout(resolve, 200));
             const currentChildCount = statusList.children.length;
             const currentFirstChildHTML = statusList.firstElementChild ? statusList.firstElementChild.innerHTML : '';
-            const loadingIndicator = document.querySelector(SELECTORS.LOADING_INDICATORS);
+            const loadingEl = document.querySelector(SELECTORS.LOADING_INDICATORS);
+            const loadingIndicator = loadingEl && window.getComputedStyle(loadingEl).display !== 'none';
             
             if (!loadingIndicator && (currentChildCount !== initialChildCount || currentFirstChildHTML !== initialFirstChildHTML)) {
                 logger.info('检测到 DOM 变更，加载完成。');
@@ -152,7 +153,7 @@ if (typeof window.contentScriptInjected === 'undefined') {
         if (!chrome.runtime?.id) return;
 
         if (message.type === MSG_TYPES.CHECK_TIMELINE) {
-            if (!window.location.href.startsWith('https://xueqiu.com/')) {
+            if (!window.location.href.includes('xueqiu.com')) {
                 sendResponse({ error: '不在雪球首页' });
                 return true;
             }
