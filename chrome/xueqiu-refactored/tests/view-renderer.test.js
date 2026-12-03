@@ -26,8 +26,8 @@ describe('ViewRenderer market-aware rendering', () => {
                 name: '账户',
                 cash: 0,
                 holdings: [
-                    { code: '000001', market: 'SH', symbol: 'SH000001', shares: 1 },
-                    { code: '000001', market: 'SZ', symbol: 'SZ000001', shares: 2 }
+                    { code: '000001', market: 'SZ', symbol: 'SZ000001', shares: 2 },
+                    { code: '000001', market: 'SH', symbol: 'SH000001', shares: 1 }
                 ]
             }]
         };
@@ -53,5 +53,18 @@ describe('ViewRenderer market-aware rendering', () => {
         expect([...document.querySelectorAll('#acc1 .add-code-input option')].map(option => option.value))
             .toEqual(['', 'SH000001', 'SZ000001']);
         expect(document.querySelectorAll('#total tbody tr')).toHaveLength(2);
+    });
+
+    it('sorts account and total holdings by position descending without mutating stored order', () => {
+        const storedOrder = appData.accounts[0].holdings.map(holding => holding.symbol);
+
+        renderer.renderAccountContents('accounts');
+        renderer.renderTotalHoldings('total');
+
+        expect([...document.querySelectorAll('#acc1 .holding-row')].map(row => row.dataset.symbol))
+            .toEqual(['SH000001', 'SZ000001']);
+        expect([...document.querySelectorAll('#total tbody tr')].map(row => row.children[1].textContent))
+            .toEqual(['上证指数', '平安银行']);
+        expect(appData.accounts[0].holdings.map(holding => holding.symbol)).toEqual(storedOrder);
     });
 });

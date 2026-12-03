@@ -243,7 +243,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function addResolvedSecurity(candidate) {
         if (!candidate) return;
         if (!Portfolio.addToWatchlist(appData, candidate)) {
-            setSecurityResolution('该证券已在自选股池中。', 'warning');
+            setSecurityResolution('该项目已在自选列表中。', 'warning');
             return;
         }
 
@@ -266,7 +266,8 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
         if (target.matches('.tab-delete-btn')) {
-            if (confirm('确定要删除吗？')) {
+            const accountName = target.dataset.name || '当前账户';
+            if (confirm(`确定删除“${accountName}”吗？`)) {
                 Portfolio.deleteAccount(appData, target.dataset.accountId);
                 if (activeTabId === target.dataset.accountId) activeTabId = 'tab-total';
                 saveDataToLocalStorage();
@@ -296,11 +297,11 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         if (target.id === 'settle-btn') {
-            if (confirm("确定要进行每日结算吗？")) { 
+            if (confirm("确定要更新当前基准吗？")) {
                 appData.settings.yesterdayAssets = Calculator.calculateTotalAssets(appData.accounts, stockInfoCache);
                 saveDataToLocalStorage(); 
                 renderAll(); 
-                alert('结算成功！'); 
+                alert('基准已更新！');
             }
         }
         if (target.id === 'export-data-btn') DataService.export(appData);
@@ -448,7 +449,10 @@ document.addEventListener('DOMContentLoaded', function() {
             if (holding && !isNaN(newShares) && newShares >= 0) {
                 holding.shares = newShares;
                 holding.costAmount = newShares * (SecurityIdentifier.getCacheEntry(stockInfoCache, holding)?.price || 0);
-                saveDataToLocalStorage(); updateDynamicValues();
+                saveDataToLocalStorage();
+                viewRenderer.renderAccountContents('accounts-content-container');
+                viewRenderer.setActiveTab();
+                updateDynamicValues();
             }
             if (holding) target.innerText = holding.shares.toLocaleString();
         }

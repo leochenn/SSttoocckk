@@ -55,22 +55,22 @@ export class ViewRenderer {
             content.className = 'tab-content';
             content.innerHTML = `
                 <div class="account-summary">
-                    <span>现金: <input type="number" class="cash-input" data-account-id="${account.id}" value="${account.cash}"></span>
-                    <span>市值: <span class="market-value">0.00</span></span>
-                    <span>总资产: <span class="total-assets">0.00</span></span>
+                    <span>可用额: <input type="number" class="cash-input" data-account-id="${account.id}" value="${account.cash}"></span>
+                    <span>当前金额: <span class="market-value">0.00</span></span>
+                    <span>合计金额: <span class="total-assets">0.00</span></span>
                     <span>仓位: <span class="position-ratio">0.000%</span></span>
                     <span>现金仓位: <span class="cash-position-ratio">0.000%</span></span>
                 </div>
                 <table class="holdings-table"></table>
                 <div class="actions">
                      <select class="add-code-input"></select>
-                     <input type="number" class="add-shares-input" placeholder="持有份额">
-                     <button class="add-holding-btn" data-account="${account.id}">添加持仓</button>
+                     <input type="number" class="add-shares-input" placeholder="输入数量">
+                     <button class="add-holding-btn" data-account="${account.id}">添加记录</button>
                 </div>`;
             container.appendChild(content);
             
             const selectEl = content.querySelector('.add-code-input');
-            selectEl.innerHTML = '<option value="">请从股票池选择</option>';
+            selectEl.innerHTML = '<option value="">请选择项目</option>';
             appData.watchlist.forEach(item => {
                 const security = SecurityIdentifier.normalizeSecurity(item);
                 if (!security) return;
@@ -86,11 +86,19 @@ export class ViewRenderer {
     }
 
     renderAccountTable(account, table, stockInfoCache) {
-        const headers = `<thead><tr><th>代码</th><th>名称</th><th>份额</th><th>现价</th><th>市值</th><th>总仓位</th><th>操作</th></tr></thead>`;
-        const rows = account.holdings.map(h => {
+        const headers = `<thead><tr><th>代码</th><th>名称</th><th>数量</th><th>当前值</th><th>小计</th><th>总占比</th><th>操作</th></tr></thead>`;
+        const sortedHoldings = account.holdings.map((h, originalIndex) => {
             const security = SecurityIdentifier.normalizeSecurity(h);
-            if (!security) return '';
-            const name = SecurityIdentifier.getCacheEntry(stockInfoCache, security)?.name || security.name || '...';
+            if (!security) return null;
+            const info = SecurityIdentifier.getCacheEntry(stockInfoCache, security) || {};
+            const marketValue = (Number(h.shares) || 0) * (Number(info.price) || 0);
+            return { h, security, info, marketValue, originalIndex };
+        }).filter(Boolean).sort((a, b) => {
+            return b.marketValue - a.marketValue || a.originalIndex - b.originalIndex;
+        });
+
+        const rows = sortedHoldings.map(({ h, security, info }) => {
+            const name = info.name || security.name || '...';
             const marketLabel = SecurityIdentifier.getMarketLabel(security);
             return `
             <tr class="holding-row" data-code="${security.code}" data-symbol="${security.symbol}">
@@ -112,7 +120,7 @@ export class ViewRenderer {
         const table = document.getElementById(containerId);
         if (!table) return;
 
-        const headers = `<thead><tr><th>代码</th><th>名称</th><th>现价</th><th>今日涨跌</th><th>年初股价</th><th>今年涨跌</th><th>预警(涨/跌%)</th><th>显示</th><th>操作</th></tr></thead>`;
+        const headers = `<thead><tr><th>代码</th><th>名称</th><th>当前值</th><th>当日变化</th><th>年初值</th><th>年度变化</th><th>提醒(上/下%)</th><th>显示</th><th>操作</th></tr></thead>`;
         const rows = appData.watchlist.map((item, index) => {
             const security = SecurityIdentifier.normalizeSecurity(item);
             if (!security) return '';
@@ -129,9 +137,9 @@ export class ViewRenderer {
             const isAlertEnabled = alertConfig.enabled;
 
             return `
-            <tr class="watchlist-row" data-code="${code}" data-symbol="${symbol}" data-index="${index}" draggable="false">
+            <tr class="watchlist-row" data-code="${code}" data-symbol="${symbol}" data-index="${index}">
                 <td class="code-cell">
-                    <div class="drag-hint">长按拖拽</div>
+                    <div class="drag-hint">拖动排序</div>
                     ${code}<span class="market-badge">${marketLabel}</span>
                 </td>
                 <td class="name-cell">${name}</td>
@@ -172,17 +180,23 @@ export class ViewRenderer {
         });
     
         const totalAssets = Calculator.calculateTotalAssets(appData.accounts, stockInfoCache);
-        const headers = `<thead><tr><th>代码</th><th>名称</th><th>总份额</th><th>现价</th><th>总市值</th><th>仓位</th></tr></thead>`;
+        const headers = `<thead><tr><th>代码</th><th>名称</th><th>总数量</th><th>当前值</th><th>合计金额</th><th>占比</th></tr></thead>`;
     
-        const rows = Object.values(allHoldings).map(h => {
+        const sortedHoldings = Object.values(allHoldings).map((h, originalIndex) => {
             const info = SecurityIdentifier.getCacheEntry(stockInfoCache, h) || { name: h.name || '...', price: 0 };
             const marketValue = h.shares * info.price;
+            return { h, info, marketValue, originalIndex };
+        }).sort((a, b) => {
+            return b.marketValue - a.marketValue || a.originalIndex - b.originalIndex;
+        });
+
+        const rows = sortedHoldings.map(({ h, info, marketValue }) => {
             const positionRatio = `${Calculator.calculatePositionRatio(marketValue, totalAssets).toFixed(3)}%`;
             return `<tr><td>${h.code}<span class="market-badge">${SecurityIdentifier.getMarketLabel(h)}</span></td><td>${info.name}</td><td>${h.shares.toLocaleString()}</td><td>${(Math.round(info.price * 1000) / 1000).toString()}</td><td>${marketValue.toFixed(2)}</td><td>${positionRatio}</td></tr>`;
         }).join('');
     
         const cashPositionRatio = `${Calculator.calculatePositionRatio(totalCash, totalAssets).toFixed(3)}%`;
-        const footer = `<tfoot><tr><td>--</td><td><b>总现金</b></td><td>--</td><td>--</td><td><b>${totalCash.toFixed(2)}</b></td><td><b>${cashPositionRatio}</b></td></tr></tfoot>`;
+        const footer = `<tfoot><tr><td>--</td><td><b>可用额合计</b></td><td>--</td><td>--</td><td><b>${totalCash.toFixed(2)}</b></td><td><b>${cashPositionRatio}</b></td></tr></tfoot>`;
         table.innerHTML = headers + `<tbody>${rows}</tbody>` + footer;
     }
 
