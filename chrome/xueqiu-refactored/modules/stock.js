@@ -3,22 +3,15 @@
  * Handles fetching and parsing stock data from Tencent API.
  */
 import { CONFIG } from './config.js';
+import { SecurityIdentifier } from './security.js';
 
 export class StockService {
     /**
      * 获取带市场前缀的代码 (e.g., 000001 -> sz000001)
      */
-    static getPrefixedCode(code) {
-        const sh_indices = ['000001', '000905', '000852'];
-        if (sh_indices.includes(code)) {
-            return 'sh' + code;
-        }
-        
-        const firstChar = code.charAt(0);
-        if (firstChar === '6' || firstChar === '5' || firstChar === '9') {
-            return 'sh' + code;
-        }
-        return 'sz' + code;
+    static getPrefixedCode(input, marketOverride = '') {
+        const security = SecurityIdentifier.normalizeSecurity(input, marketOverride);
+        return security ? security.symbol.toLowerCase() : '';
     }
 
     /**
@@ -26,10 +19,14 @@ export class StockService {
      * @param {string[]} codes - 股票代码数组 (e.g. ['000001', '600036'])
      * @returns {Promise<Object>} - Key为股票代码，Value为股票信息对象
      */
-    static async fetchStockData(codes) {
-        if (!codes || codes.length === 0) return {};
+    static async fetchStockData(securities) {
+        if (!securities || securities.length === 0) return {};
 
-        const queryCodes = codes.map(this.getPrefixedCode).join(',');
+        const queryCodes = [...new Set(securities
+            .map(item => this.getPrefixedCode(item))
+            .filter(Boolean))]
+            .join(',');
+        if (!queryCodes) return {};
         const url = `${CONFIG.API.TENCENT_STOCK_BASE}${queryCodes}`;
 
         try {
@@ -55,17 +52,25 @@ export class StockService {
         lines.forEach(line => {
             if (line.trim() && line.includes('=')) {
                 const [varName, dataStr] = line.split('=');
-                // varName like "v_sh000001" or "v_sz000001"
-                const code = varName.replace('v_', '').replace('sh', '').replace('sz', '');
+                const symbolMatch = varName.match(/^v_(sh|sz|bj)(\d{6})$/i);
+                if (!symbolMatch) return;
+                const market = symbolMatch[1].toUpperCase();
+                const code = symbolMatch[2];
+                const symbol = `${market}${code}`;
                 const data = dataStr.replace(/"/g, '').replace(';', '');
                 const fields = data.split('~');
                 
                 // 简单的校验，确保字段足够
                 if (fields.length > 30) {
                     const price = parseFloat(fields[3]) || 0;
-                    stockInfo[code] = {
+                    const rawType = fields.find(field => /^(?:GP|ZS|JJ|ZQ)(?:-|$)/.test(field)) || '';
+                    const info = {
                         name: fields[1],
                         code: code,
+                        market,
+                        symbol,
+                        rawType,
+                        type: this._getSecurityType(rawType),
                         currentPrice: price,
                         price: price, // Alias for backward compatibility with dashboard.js
                         yesterdayPrice: parseFloat(fields[4]) || 0,
@@ -76,10 +81,57 @@ export class StockService {
                         changePercent: parseFloat(fields[32]) || 0,
                         updateTime: fields[30]
                     };
+                    stockInfo[symbol] = info;
+                    // 兼容仍以六位代码读取缓存的旧调用；有同号证券时以首个结果为准。
+                    if (!stockInfo[code]) stockInfo[code] = info;
                 }
             }
         });
         
         return stockInfo;
+    }
+
+    static _getSecurityType(rawType) {
+        if (rawType === 'ZQ-KZZ') return 'convertible_bond';
+        if (rawType === 'ZS') return 'index';
+        if (rawType.startsWith('GP')) return 'stock';
+        if (rawType.startsWith('JJ')) return 'fund';
+        if (rawType.startsWith('ZQ')) return 'bond';
+        return 'unknown';
+    }
+
+    /**
+     * 新增证券时自动解析市场。若多个市场均返回有效证券，则交给界面让用户选择。
+     */
+    static async resolveSecurity(input, selectedMarket = 'AUTO') {
+        const parsed = SecurityIdentifier.parseInput(input);
+        if (!parsed) {
+            return { status: 'invalid', candidates: [] };
+        }
+
+        const manualMarket = SecurityIdentifier.normalizeMarket(selectedMarket);
+        const markets = manualMarket
+            ? [manualMarket]
+            : (parsed.market ? [parsed.market] : SecurityIdentifier.getCandidateMarkets(parsed.code));
+        const securities = markets.map(market => ({ code: parsed.code, market }));
+        const data = await this.fetchStockData(securities);
+        const candidates = securities
+            .map(security => {
+                const normalized = SecurityIdentifier.normalizeSecurity(security);
+                const info = data[normalized.symbol];
+                return info ? {
+                    code: info.code,
+                    market: info.market,
+                    symbol: info.symbol,
+                    name: info.name,
+                    type: info.type,
+                    info
+                } : null;
+            })
+            .filter(Boolean);
+
+        if (candidates.length === 0) return { status: 'not_found', candidates: [] };
+        if (candidates.length > 1) return { status: 'ambiguous', candidates };
+        return { status: 'resolved', security: candidates[0], candidates };
     }
 }

@@ -1,3 +1,5 @@
+import { SecurityIdentifier } from './security.js';
+
 /**
  * 雪球监控助手 - 投资组合领域逻辑
  * 负责管理账户、持仓、自选股的数据结构变更。
@@ -53,10 +55,15 @@ export class Portfolio {
      */
     static addHolding(data, accountId, holding) {
         const account = data.accounts.find(a => a.id === accountId);
-        if (account) {
+        const security = SecurityIdentifier.normalizeSecurity(holding);
+        if (account && security) {
             // 如果已存在相同代码，则合并份额（可选逻辑，目前保持追加）
             account.holdings.push({
-                code: holding.code,
+                code: security.code,
+                market: security.market,
+                symbol: security.symbol,
+                name: holding.name,
+                type: holding.type,
                 shares: Number(holding.shares),
                 costAmount: Number(holding.costAmount)
             });
@@ -68,21 +75,28 @@ export class Portfolio {
     /**
      * 删除持仓
      */
-    static deleteHolding(data, accountId, code) {
+    static deleteHolding(data, accountId, identifier) {
         const account = data.accounts.find(a => a.id === accountId);
         if (account) {
-            account.holdings = account.holdings.filter(h => h.code !== code);
+            const key = SecurityIdentifier.getKey(identifier);
+            account.holdings = account.holdings.filter(h => SecurityIdentifier.getKey(h) !== key);
         }
     }
 
     /**
      * 管理自选股
      */
-    static addToWatchlist(data, code) {
-        const exists = data.watchlist.some(item => (typeof item === 'string' ? item : item.code) === code);
+    static addToWatchlist(data, input) {
+        const security = SecurityIdentifier.normalizeSecurity(input);
+        if (!security) return false;
+        const exists = data.watchlist.some(item => SecurityIdentifier.getKey(item) === security.symbol);
         if (!exists) {
             data.watchlist.push({ 
-                code: code, 
+                code: security.code,
+                market: security.market,
+                symbol: security.symbol,
+                name: security.name,
+                type: security.type,
                 showInPopup: false,
                 alertConfig: {
                     upperPercent: 0,
@@ -99,8 +113,9 @@ export class Portfolio {
         return false;
     }
 
-    static removeFromWatchlist(data, code) {
-        data.watchlist = data.watchlist.filter(item => (typeof item === 'string' ? item : item.code) !== code);
+    static removeFromWatchlist(data, identifier) {
+        const key = SecurityIdentifier.getKey(identifier);
+        data.watchlist = data.watchlist.filter(item => SecurityIdentifier.getKey(item) !== key);
     }
 
     /**

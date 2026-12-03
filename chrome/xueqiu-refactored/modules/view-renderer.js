@@ -3,6 +3,7 @@
  * 负责将数据转换为 HTML 并更新 DOM。
  */
 import { Calculator } from './calculator.js';
+import { SecurityIdentifier } from './security.js';
 
 export class ViewRenderer {
     constructor(options) {
@@ -71,11 +72,12 @@ export class ViewRenderer {
             const selectEl = content.querySelector('.add-code-input');
             selectEl.innerHTML = '<option value="">请从股票池选择</option>';
             appData.watchlist.forEach(item => {
-                const code = typeof item === 'string' ? item : item.code;
-                const info = stockInfoCache[code] || { name: '...' };
+                const security = SecurityIdentifier.normalizeSecurity(item);
+                if (!security) return;
+                const info = SecurityIdentifier.getCacheEntry(stockInfoCache, security) || { name: security.name || '...' };
                 const option = document.createElement('option');
-                option.value = code;
-                option.innerText = `${code} ${info.name}`;
+                option.value = security.symbol;
+                option.innerText = `${security.code} [${SecurityIdentifier.getMarketLabel(security)}] ${info.name}`;
                 selectEl.appendChild(option);
             });
 
@@ -86,16 +88,19 @@ export class ViewRenderer {
     renderAccountTable(account, table, stockInfoCache) {
         const headers = `<thead><tr><th>代码</th><th>名称</th><th>份额</th><th>现价</th><th>市值</th><th>总仓位</th><th>操作</th></tr></thead>`;
         const rows = account.holdings.map(h => {
-            const name = stockInfoCache[h.code]?.name || '...';
+            const security = SecurityIdentifier.normalizeSecurity(h);
+            if (!security) return '';
+            const name = SecurityIdentifier.getCacheEntry(stockInfoCache, security)?.name || security.name || '...';
+            const marketLabel = SecurityIdentifier.getMarketLabel(security);
             return `
-            <tr class="holding-row" data-code="${h.code}">
-                <td class="code-cell">${h.code}</td>
+            <tr class="holding-row" data-code="${security.code}" data-symbol="${security.symbol}">
+                <td class="code-cell">${security.code}<span class="market-badge">${marketLabel}</span></td>
                 <td class="name-cell">${name}</td>
-                <td class="shares-cell editable-shares" contenteditable="true" data-account-id="${account.id}" data-code="${h.code}">${h.shares.toLocaleString()}</td>
+                <td class="shares-cell editable-shares" contenteditable="true" data-account-id="${account.id}" data-code="${security.code}" data-symbol="${security.symbol}">${h.shares.toLocaleString()}</td>
                 <td class="price-cell">...</td>
                 <td class="market-value-cell">...</td>
                 <td class="total-position-cell">...</td>
-                <td><button class="delete-btn delete-holding-btn" data-account-id="${account.id}" data-code="${h.code}">删除</button></td>
+                <td><button class="delete-btn delete-holding-btn" data-account-id="${account.id}" data-code="${security.code}" data-symbol="${security.symbol}">删除</button></td>
             </tr>`;
         }).join('');
         table.innerHTML = headers + `<tbody>${rows}</tbody>`;
@@ -109,32 +114,40 @@ export class ViewRenderer {
 
         const headers = `<thead><tr><th>代码</th><th>名称</th><th>现价</th><th>今日涨跌</th><th>年初股价</th><th>今年涨跌</th><th>预警(涨/跌%)</th><th>显示</th><th>操作</th></tr></thead>`;
         const rows = appData.watchlist.map((item, index) => {
-            const code = typeof item === 'string' ? item : item.code;
+            const security = SecurityIdentifier.normalizeSecurity(item);
+            if (!security) return '';
+            const code = security.code;
+            const symbol = security.symbol;
             const showInPopup = typeof item === 'string' ? false : item.showInPopup;
-            const ytdPrice = appData.ytdData[code] || '';
-            const name = stockInfoCache[code]?.name || '...';
+            const ytdPrice = appData.ytdData[symbol] ?? appData.ytdData[code] ?? '';
+            const name = SecurityIdentifier.getCacheEntry(stockInfoCache, security)?.name || security.name || '...';
+            const marketLabel = SecurityIdentifier.getMarketLabel(security);
             
-            const alertConfig = item.alertConfig || { enabled: false, upperPercent: 0, lowerPercent: 0 };
+            const alertConfig = typeof item === 'object' && item.alertConfig
+                ? item.alertConfig
+                : { enabled: false, upperPercent: 0, lowerPercent: 0 };
             const isAlertEnabled = alertConfig.enabled;
 
             return `
-            <tr class="watchlist-row" data-code="${code}" data-index="${index}" draggable="false">
+            <tr class="watchlist-row" data-code="${code}" data-symbol="${symbol}" data-index="${index}" draggable="false">
                 <td class="code-cell">
                     <div class="drag-hint">长按拖拽</div>
-                    ${code}
+                    ${code}<span class="market-badge">${marketLabel}</span>
                 </td>
                 <td class="name-cell">${name}</td>
                 <td class="price-cell">...</td>
                 <td class="change-percent-cell">...</td>
-                <td><input type="number" class="ytd-price-input-watchlist" data-code="${code}" value="${ytdPrice}" placeholder="手动输入"></td>
+                <td><input type="number" class="ytd-price-input-watchlist" data-code="${code}" data-symbol="${symbol}" value="${ytdPrice}" placeholder="手动输入"></td>
                 <td class="ytd-change-cell">...</td>
                 <td class="alert-config-cell">
-                    <input type="checkbox" class="alert-enabled-checkbox" data-code="${code}" ${isAlertEnabled ? 'checked' : ''}>
-                    <input type="number" class="alert-upper-input" data-code="${code}" value="${alertConfig.upperPercent}" placeholder="涨%" step="0.1" style="width: 50px;">
-                    <input type="number" class="alert-lower-input" data-code="${code}" value="${alertConfig.lowerPercent}" placeholder="跌%" step="0.1" style="width: 50px;">
+                    <div class="alert-config-controls">
+                        <input type="checkbox" class="alert-enabled-checkbox" data-code="${code}" data-symbol="${symbol}" ${isAlertEnabled ? 'checked' : ''}>
+                        <input type="number" class="alert-upper-input" data-code="${code}" data-symbol="${symbol}" value="${alertConfig.upperPercent}" placeholder="涨%" step="0.1" style="width: 50px;">
+                        <input type="number" class="alert-lower-input" data-code="${code}" data-symbol="${symbol}" value="${alertConfig.lowerPercent}" placeholder="跌%" step="0.1" style="width: 50px;">
+                    </div>
                 </td>
-                <td><input type="checkbox" class="show-in-popup-checkbox" data-code="${code}" ${showInPopup ? 'checked' : ''}></td>
-                <td><button class="delete-btn delete-watchlist-btn" data-code="${code}">删除</button></td>
+                <td><input type="checkbox" class="show-in-popup-checkbox" data-code="${code}" data-symbol="${symbol}" ${showInPopup ? 'checked' : ''}></td>
+                <td><button class="delete-btn delete-watchlist-btn" data-code="${code}" data-symbol="${symbol}">删除</button></td>
             </tr>`;
         }).join('');
         table.innerHTML = headers + `<tbody>${rows}</tbody>`;
@@ -151,8 +164,10 @@ export class ViewRenderer {
         appData.accounts.forEach(acc => {
             totalCash += acc.cash;
             acc.holdings.forEach(h => {
-                if (!allHoldings[h.code]) allHoldings[h.code] = { code: h.code, shares: 0 };
-                allHoldings[h.code].shares += Number(h.shares) || 0;
+                const security = SecurityIdentifier.normalizeSecurity(h);
+                if (!security) return;
+                if (!allHoldings[security.symbol]) allHoldings[security.symbol] = { ...security, shares: 0 };
+                allHoldings[security.symbol].shares += Number(h.shares) || 0;
             });
         });
     
@@ -160,10 +175,10 @@ export class ViewRenderer {
         const headers = `<thead><tr><th>代码</th><th>名称</th><th>总份额</th><th>现价</th><th>总市值</th><th>仓位</th></tr></thead>`;
     
         const rows = Object.values(allHoldings).map(h => {
-            const info = stockInfoCache[h.code] || { name: '...', price: 0 };
+            const info = SecurityIdentifier.getCacheEntry(stockInfoCache, h) || { name: h.name || '...', price: 0 };
             const marketValue = h.shares * info.price;
             const positionRatio = `${Calculator.calculatePositionRatio(marketValue, totalAssets).toFixed(3)}%`;
-            return `<tr><td>${h.code}</td><td>${info.name}</td><td>${h.shares.toLocaleString()}</td><td>${(Math.round(info.price * 1000) / 1000).toString()}</td><td>${marketValue.toFixed(2)}</td><td>${positionRatio}</td></tr>`;
+            return `<tr><td>${h.code}<span class="market-badge">${SecurityIdentifier.getMarketLabel(h)}</span></td><td>${info.name}</td><td>${h.shares.toLocaleString()}</td><td>${(Math.round(info.price * 1000) / 1000).toString()}</td><td>${marketValue.toFixed(2)}</td><td>${positionRatio}</td></tr>`;
         }).join('');
     
         const cashPositionRatio = `${Calculator.calculatePositionRatio(totalCash, totalAssets).toFixed(3)}%`;

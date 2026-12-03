@@ -1,3 +1,5 @@
+import { SecurityIdentifier } from './security.js';
+
 /**
  * 雪球监控助手 - 核心计算模块
  * 负责所有资产、盈亏和仓位的数学计算，不依赖于 DOM。
@@ -11,7 +13,7 @@ export class Calculator {
      */
     static calculateMarketValue(holdings, stockInfoCache) {
         return holdings.reduce((total, h) => {
-            const info = stockInfoCache[h.code] || { price: 0 };
+            const info = SecurityIdentifier.getCacheEntry(stockInfoCache, h) || { price: 0 };
             return total + (Number(h.shares) || 0) * (info.price || 0);
         }, 0);
     }

@@ -34,10 +34,17 @@ describe('Portfolio', () => {
     });
 
     it('should reorder watchlist correctly', () => {
-        Portfolio.addToWatchlist(data, 'A');
-        Portfolio.addToWatchlist(data, 'B');
+        Portfolio.addToWatchlist(data, '600036');
+        Portfolio.addToWatchlist(data, '000651');
         Portfolio.reorderWatchlist(data, 0, 1);
-        expect(data.watchlist[0].code).toBe('B');
-        expect(data.watchlist[1].code).toBe('A');
+        expect(data.watchlist[0].code).toBe('000651');
+        expect(data.watchlist[1].code).toBe('600036');
+    });
+
+    it('should keep same numeric code from different markets separate', () => {
+        Portfolio.addToWatchlist(data, { code: '000001', market: 'SH' });
+        Portfolio.addToWatchlist(data, { code: '000001', market: 'SZ' });
+        expect(data.watchlist).toHaveLength(2);
+        expect(data.watchlist.map(item => item.symbol)).toEqual(['SH000001', 'SZ000001']);
     });
 });

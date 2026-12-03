@@ -1,3 +1,5 @@
+import { SecurityIdentifier } from './security.js';
+
 /**
  * 雪球监控助手 - 数据持久化与服务模块
  * 负责与 localStorage 交互，及导入导出逻辑。
@@ -19,15 +21,30 @@ export class DataService {
 
         try {
             const data = JSON.parse(savedData);
+            return this.normalize(data);
+        } catch (e) {
+            console.error('Failed to parse saved data:', e);
+            return defaultData;
+        }
+    }
+
+    static normalize(data) {
+        if (!data || typeof data !== 'object') return data;
+
             // 基础兼容性修复
             if (data.notes === undefined) data.notes = "";
+            if (!data.settings) data.settings = {};
             if (data.settings.isPrivacyMode === undefined) data.settings.isPrivacyMode = false;
             if (data.assetBreakdown === undefined) data.assetBreakdown = [];
+            if (!data.ytdData) data.ytdData = {};
+            if (!Array.isArray(data.watchlist)) data.watchlist = [];
+            if (!Array.isArray(data.accounts)) data.accounts = [];
             
             // 兼容性处理：将旧的字符串数组格式转换为新的对象格式
-            if (data.watchlist && data.watchlist.length > 0) {
+            if (data.watchlist.length > 0) {
                 data.watchlist = data.watchlist.map(item => {
-                    const obj = typeof item === 'string' ? { code: item, showInPopup: false } : item;
+                    const source = typeof item === 'string' ? { code: item, showInPopup: false } : item;
+                    const obj = SecurityIdentifier.normalizeSecurity(source) || source;
                     if (!obj.alertConfig) {
                         obj.alertConfig = { upperPercent: 0, lowerPercent: 0, enabled: false };
                     }
@@ -37,11 +54,15 @@ export class DataService {
                     return obj;
                 });
             }
+
+            data.accounts.forEach(account => {
+                if (!Array.isArray(account.holdings)) account.holdings = [];
+                account.holdings = account.holdings.map(holding =>
+                    SecurityIdentifier.normalizeSecurity(holding) || holding
+                );
+            });
+
             return data;
-        } catch (e) {
-            console.error('Failed to parse saved data:', e);
-            return defaultData;
-        }
     }
 
     static export(data) {
@@ -65,7 +86,7 @@ export class DataService {
                 try {
                     const importedData = JSON.parse(e.target.result);
                     if (importedData.accounts && importedData.settings) {
-                        resolve(importedData);
+                        resolve(this.normalize(importedData));
                     } else {
                         reject(new Error('文件格式无效！'));
                     }

@@ -6,6 +6,7 @@ import { UIAnimator } from '../modules/ui-animator.js';
 import { DataService } from '../modules/data-service.js';
 import { DashboardCalculator } from '../modules/dashboard-calculator.js';
 import { ViewRenderer } from '../modules/view-renderer.js';
+import { SecurityIdentifier } from '../modules/security.js';
 
 document.addEventListener('DOMContentLoaded', function() {
     
@@ -16,6 +17,7 @@ document.addEventListener('DOMContentLoaded', function() {
     let activeTabId = null;
     let refreshInterval;
     let manualPrice = null;
+    let pendingSecurityCandidates = [];
 
     const uiAnimator = new UIAnimator();
     const dragDropManager = new DragDropManager({
@@ -68,20 +70,30 @@ document.addEventListener('DOMContentLoaded', function() {
             calculatorTab.addEventListener('change', performCalculations);
         }
 
+        const watchlistInput = document.getElementById('add-code-watchlist');
+        if (watchlistInput) {
+            watchlistInput.addEventListener('keydown', event => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    document.getElementById('add-btn-watchlist')?.click();
+                }
+            });
+        }
+
         if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
             chrome.runtime.onMessage.addListener((message) => {
                 if (message.type === 'PORTFOLIO_UPDATED') {
-                    appData = message.data;
+                    appData = DataService.normalize(message.data);
                     updateDynamicValues();
                 }
             });
         }
     }
 
-    async function fetchStockData(codes) {
-        if (codes.length === 0) return true;
+    async function fetchStockData(securities) {
+        if (securities.length === 0) return true;
         try {
-            const data = await StockService.fetchStockData(codes);
+            const data = await StockService.fetchStockData(securities);
             Object.assign(stockInfoCache, data);
             return true;
         } catch (error) {
@@ -91,15 +103,17 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     async function fetchAllStockDataAndUpdateUI() {
-        const allCodes = new Set();
+        const allSecurities = new Map();
         appData.watchlist.forEach(item => {
-            const code = typeof item === 'string' ? item : item.code;
-            allCodes.add(code);
+            const security = SecurityIdentifier.normalizeSecurity(item);
+            if (security) allSecurities.set(security.symbol, security);
         });
-        appData.accounts.forEach(acc => acc.holdings.forEach(h => allCodes.add(h.code)));
-        Object.keys(appData.ytdData).forEach(code => allCodes.add(code));
+        appData.accounts.forEach(acc => acc.holdings.forEach(holding => {
+            const security = SecurityIdentifier.normalizeSecurity(holding);
+            if (security) allSecurities.set(security.symbol, security);
+        }));
         
-        const success = await fetchStockData(Array.from(allCodes));
+        const success = await fetchStockData(Array.from(allSecurities.values()));
         if (success) {
             const now = new Date();
             const timeText = `${now.getHours().toString().padStart(2, '0')}时${now.getMinutes().toString().padStart(2, '0')}分${now.getSeconds().toString().padStart(2, '0')}秒`;
@@ -113,9 +127,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
         appData.accounts.forEach(account => {
             account.holdings.forEach(h => {
-                const info = stockInfoCache[h.code] || { price: 0 };
+                const security = SecurityIdentifier.normalizeSecurity(h);
+                if (!security) return;
+                const info = SecurityIdentifier.getCacheEntry(stockInfoCache, security) || { price: 0 };
                 const marketValue = h.shares * info.price;
-                const row = document.querySelector(`#${account.id} .holding-row[data-code="${h.code}"]`);
+                const row = document.querySelector(`#${account.id} .holding-row[data-symbol="${security.symbol}"]`);
                 if (row) {
                     updateCell(row, '.name-cell', info.name || '...');
                     updateCell(row, '.price-cell', (Math.round(info.price * 1000) / 1000).toString());
@@ -127,11 +143,12 @@ document.addEventListener('DOMContentLoaded', function() {
         });
 
         appData.watchlist.forEach(item => {
-            const code = typeof item === 'string' ? item : item.code;
-            const info = stockInfoCache[code] || { name: '...', price: 0, changePercent: 0 };
-            const ytdPrice = appData.ytdData[code];
+            const security = SecurityIdentifier.normalizeSecurity(item);
+            if (!security) return;
+            const info = SecurityIdentifier.getCacheEntry(stockInfoCache, security) || { name: security.name || '...', price: 0, changePercent: 0 };
+            const ytdPrice = appData.ytdData[security.symbol] ?? appData.ytdData[security.code];
             const ytdChange = ytdPrice && info.price > 0 ? (info.price - ytdPrice) / ytdPrice * 100 : 'N/A';
-            const row = document.querySelector(`#watchlist-table .watchlist-row[data-code="${code}"]`);
+            const row = document.querySelector(`#watchlist-table .watchlist-row[data-symbol="${security.symbol}"]`);
             if(row) {
                 updateCell(row, '.name-cell', info.name || '...');
                 updateCell(row, '.price-cell', (Math.round(info.price * 1000) / 1000).toString(), info.changePercent);
@@ -180,8 +197,74 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function findWatchlistItem(identifier) {
+        const key = SecurityIdentifier.getKey(identifier);
+        return appData.watchlist.find(item => SecurityIdentifier.getKey(item) === key);
+    }
+
+    function setSecurityResolution(message, state = 'info') {
+        const container = document.getElementById('security-resolution');
+        if (!container) return;
+        container.replaceChildren();
+        container.hidden = !message;
+        container.className = `security-resolution ${state}`;
+        if (message) container.textContent = message;
+    }
+
+    function renderSecurityCandidates(candidates) {
+        const container = document.getElementById('security-resolution');
+        if (!container) return;
+        pendingSecurityCandidates = candidates;
+        container.replaceChildren();
+        container.hidden = false;
+        container.className = 'security-resolution warning';
+
+        const label = document.createElement('span');
+        label.textContent = '检测到同号证券，请选择：';
+        container.appendChild(label);
+        const typeLabels = {
+            stock: '股票',
+            index: '指数',
+            fund: '基金',
+            bond: '债券',
+            convertible_bond: '可转债',
+            unknown: '证券'
+        };
+        candidates.forEach(candidate => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'security-choice-btn';
+            button.dataset.symbol = candidate.symbol;
+            button.textContent = `${SecurityIdentifier.MARKET_LABELS[candidate.market]}市 · ${candidate.name} · ${typeLabels[candidate.type] || '证券'}`;
+            container.appendChild(button);
+        });
+    }
+
+    function addResolvedSecurity(candidate) {
+        if (!candidate) return;
+        if (!Portfolio.addToWatchlist(appData, candidate)) {
+            setSecurityResolution('该证券已在自选股池中。', 'warning');
+            return;
+        }
+
+        if (candidate.info) {
+            stockInfoCache[candidate.symbol] = candidate.info;
+            if (!stockInfoCache[candidate.code]) stockInfoCache[candidate.code] = candidate.info;
+        }
+        document.getElementById('add-code-watchlist').value = '';
+        pendingSecurityCandidates = [];
+        setSecurityResolution(`${candidate.name}（${candidate.symbol}）已添加。`, 'success');
+        saveDataToLocalStorage();
+        renderAll();
+    }
+
     async function handleGlobalClick(e) {
         const target = e.target;
+        if (target.matches('.security-choice-btn')) {
+            const candidate = pendingSecurityCandidates.find(item => item.symbol === target.dataset.symbol);
+            addResolvedSecurity(candidate);
+            return;
+        }
         if (target.matches('.tab-delete-btn')) {
             if (confirm('确定要删除吗？')) {
                 Portfolio.deleteAccount(appData, target.dataset.accountId);
@@ -224,23 +307,38 @@ document.addEventListener('DOMContentLoaded', function() {
         if (target.id === 'import-data-btn') document.getElementById('import-file-input').click();
         if (target.id === 'add-btn-watchlist') {
             const input = document.getElementById('add-code-watchlist');
-            const code = input.value.trim();
-            if (code.length === 6 && Portfolio.addToWatchlist(appData, code)) {
-                input.value = '';
-                saveDataToLocalStorage();
-                await fetchAllStockDataAndUpdateUI();
-                renderAll();
+            const marketSelect = document.getElementById('add-market-watchlist');
+            const originalText = target.textContent;
+            target.disabled = true;
+            target.textContent = '识别中...';
+            pendingSecurityCandidates = [];
+            setSecurityResolution('');
+            try {
+                const result = await StockService.resolveSecurity(input.value, marketSelect?.value || 'AUTO');
+                if (result.status === 'resolved') {
+                    addResolvedSecurity(result.security);
+                } else if (result.status === 'ambiguous') {
+                    renderSecurityCandidates(result.candidates);
+                } else if (result.status === 'invalid') {
+                    setSecurityResolution('请输入六位代码，或输入 SH/SZ/BJ 加六位代码。', 'error');
+                } else {
+                    setSecurityResolution('未找到该证券，请检查代码或手动指定市场。', 'error');
+                }
+            } finally {
+                target.disabled = false;
+                target.textContent = originalText;
             }
         }
         if (target.matches('.add-holding-btn')) {
             const accountId = target.dataset.account;
             const container = document.getElementById(accountId);
-            const code = container.querySelector('.add-code-input').value;
+            const symbol = container.querySelector('.add-code-input').value;
             const shares = parseInt(container.querySelector('.add-shares-input').value);
-            if (!code || isNaN(shares) || shares <= 0) { alert('请输入有效信息。'); return; }
-            const info = stockInfoCache[code];
+            if (!symbol || isNaN(shares) || shares <= 0) { alert('请输入有效信息。'); return; }
+            const security = findWatchlistItem(symbol);
+            const info = SecurityIdentifier.getCacheEntry(stockInfoCache, security || symbol);
             if (!info || !info.price) { alert('无法获取价格信息。'); return; }
-            if (Portfolio.addHolding(appData, accountId, { code, shares, costAmount: shares * info.price })) {
+            if (Portfolio.addHolding(appData, accountId, { ...security, shares, costAmount: shares * info.price })) {
                 saveDataToLocalStorage();
                 await fetchAllStockDataAndUpdateUI();
                 renderAll();
@@ -260,8 +358,8 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         if (target.matches('.delete-btn')) {
             if (confirm('确定要删除吗？')) {
-                if (target.matches('.delete-holding-btn')) Portfolio.deleteHolding(appData, target.dataset.accountId, target.dataset.code);
-                if (target.matches('.delete-watchlist-btn')) Portfolio.removeFromWatchlist(appData, target.dataset.code);
+                if (target.matches('.delete-holding-btn')) Portfolio.deleteHolding(appData, target.dataset.accountId, target.dataset.symbol || target.dataset.code);
+                if (target.matches('.delete-watchlist-btn')) Portfolio.removeFromWatchlist(appData, target.dataset.symbol || target.dataset.code);
                 if (target.matches('.delete-breakdown-btn')) appData.assetBreakdown = appData.assetBreakdown.filter(item => item.id !== target.dataset.breakdownId);
                 saveDataToLocalStorage();
                 renderAll();
@@ -276,7 +374,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if(account) { account.cash = parseFloat(target.value) || 0; saveDataToLocalStorage(); updateDynamicValues(); }
         }
         if (target.matches('.ytd-price-input-watchlist')) {
-            appData.ytdData[target.dataset.code] = parseFloat(target.value) || 0;
+            appData.ytdData[target.dataset.symbol || target.dataset.code] = parseFloat(target.value) || 0;
             saveDataToLocalStorage(); updateDynamicValues();
         }
         if (target.id === 'import-file-input') {
@@ -296,17 +394,14 @@ document.addEventListener('DOMContentLoaded', function() {
         if (target.matches('.grid-percent-input')) dashboardCalculator.calculateTargetPriceFromPercent(target, getCurrentPrice());
         if (target.matches('.grid-price-input')) dashboardCalculator.calculatePercentFromTargetPrice(target, getCurrentPrice());
         if (target.matches('.show-in-popup-checkbox')) {
-            const item = appData.watchlist.find(item => (typeof item === 'string' ? item : item.code) === target.dataset.code);
+            const item = findWatchlistItem(target.dataset.symbol || target.dataset.code);
             if (item) {
-                if (typeof item === 'string') {
-                    const idx = appData.watchlist.indexOf(item);
-                    appData.watchlist[idx] = {code: item, showInPopup: target.checked};
-                } else item.showInPopup = target.checked;
+                item.showInPopup = target.checked;
                 saveDataToLocalStorage();
             }
         }
         if (target.matches('.alert-enabled-checkbox')) {
-            const item = appData.watchlist.find(item => (typeof item === 'string' ? item : item.code) === target.dataset.code);
+            const item = findWatchlistItem(target.dataset.symbol || target.dataset.code);
             if (item) {
                 if (!item.alertConfig) item.alertConfig = { upperPercent: 0, lowerPercent: 0, enabled: false };
                 item.alertConfig.enabled = target.checked;
@@ -314,7 +409,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         if (target.matches('.alert-upper-input')) {
-            const item = appData.watchlist.find(item => (typeof item === 'string' ? item : item.code) === target.dataset.code);
+            const item = findWatchlistItem(target.dataset.symbol || target.dataset.code);
             if (item) {
                 if (!item.alertConfig) item.alertConfig = { upperPercent: 0, lowerPercent: 0, enabled: false };
                 item.alertConfig.upperPercent = parseFloat(target.value) || 0;
@@ -322,7 +417,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         if (target.matches('.alert-lower-input')) {
-            const item = appData.watchlist.find(item => (typeof item === 'string' ? item : item.code) === target.dataset.code);
+            const item = findWatchlistItem(target.dataset.symbol || target.dataset.code);
             if (item) {
                 if (!item.alertConfig) item.alertConfig = { upperPercent: 0, lowerPercent: 0, enabled: false };
                 item.alertConfig.lowerPercent = parseFloat(target.value) || 0;
@@ -346,13 +441,13 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!isNaN(val)) { appData.settings.yesterdayAssets = val; saveDataToLocalStorage(); updateDynamicValues(); }
         }
         if (target.matches('.editable-shares')) {
-            const { accountId, code } = target.dataset;
+            const { accountId, code, symbol } = target.dataset;
             const account = appData.accounts.find(a => a.id === accountId);
-            const holding = account?.holdings.find(h => h.code === code);
+            const holding = account?.holdings.find(h => SecurityIdentifier.getKey(h) === (symbol || code));
             const newShares = parseInt(target.innerText.replace(/,/g, ''), 10);
             if (holding && !isNaN(newShares) && newShares >= 0) {
                 holding.shares = newShares;
-                holding.costAmount = newShares * (stockInfoCache[holding.code]?.price || 0);
+                holding.costAmount = newShares * (SecurityIdentifier.getCacheEntry(stockInfoCache, holding)?.price || 0);
                 saveDataToLocalStorage(); updateDynamicValues();
             }
             if (holding) target.innerText = holding.shares.toLocaleString();

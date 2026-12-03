@@ -5,6 +5,7 @@ import { NotificationService } from './modules/notification.js';
 import { MonitorEngine } from './modules/monitor-engine.js';
 import { AlertEngine } from './modules/alert-engine.js';
 import { StockService } from './modules/stock.js';
+import { SecurityIdentifier } from './modules/security.js';
 
 /**
  * 确保内容脚本已注入
@@ -197,13 +198,13 @@ async function checkStockAlerts() {
         if (stocksWithAlerts.length === 0) return;
 
         logger.info(`正在检查 ${stocksWithAlerts.length} 只股票的预警状态...`);
-        const codes = stocksWithAlerts.map(item => item.code);
-        const stockData = await StockService.fetchStockData(codes);
+        const stockData = await StockService.fetchStockData(stocksWithAlerts);
 
         let dataChanged = false;
         for (const item of appData.watchlist) {
-            if (item.alertConfig && item.alertConfig.enabled && stockData[item.code]) {
-                const result = AlertEngine.checkAlert(stockData[item.code], item.alertConfig, item.alertState);
+            const info = SecurityIdentifier.getCacheEntry(stockData, item);
+            if (item.alertConfig && item.alertConfig.enabled && info) {
+                const result = AlertEngine.checkAlert(info, item.alertConfig, item.alertState);
                 if (result) {
                     await NotificationService.sendNtfy(result.message);
                     await NotificationService.createChromeNotification('stockAlert', {

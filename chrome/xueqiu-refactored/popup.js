@@ -1,6 +1,7 @@
 import { StorageService } from './modules/storage.js';
 import { StockService } from './modules/stock.js';
 import { CONFIG } from './modules/config.js';
+import { SecurityIdentifier } from './modules/security.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     const monitorTimeline = document.getElementById('monitorTimeline');
@@ -144,7 +145,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const selectedStocks = portfolioData.watchlist.filter(item => {
             if (typeof item === 'string') return false;
             return item.showInPopup === true;
-        });
+        }).map(item => SecurityIdentifier.normalizeSecurity(item)).filter(Boolean);
         
         if (selectedStocks.length === 0) {
             selectedStocksSection.style.display = 'none';
@@ -163,7 +164,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const stockItem = document.createElement('div');
             stockItem.className = 'stock-item';
             // 使用缓存的数据（如果存在）来避免闪烁
-            const cache = stockInfoCache[stock.code];
+            const cache = SecurityIdentifier.getCacheEntry(stockInfoCache, stock);
             const name = cache ? cache.name : '...';
             const price = cache ? cache.price.toFixed(2) : '...';
             let changeText = '...';
@@ -176,9 +177,9 @@ document.addEventListener('DOMContentLoaded', () => {
             }
 
             stockItem.innerHTML = `
-                <span class="stock-name" data-code="${stock.code}">${name}</span>
-                <span class="stock-price ${cache && cache.changePercent > 0 ? 'positive' : (cache && cache.changePercent < 0 ? 'negative' : '')}" data-code="${stock.code}">${price}</span>
-                <span class="${changeClass}" data-code="${stock.code}">${changeText}</span>
+                <span class="stock-name" data-symbol="${stock.symbol}">${name}</span>
+                <span class="stock-price ${cache && cache.changePercent > 0 ? 'positive' : (cache && cache.changePercent < 0 ? 'negative' : '')}" data-symbol="${stock.symbol}">${price}</span>
+                <span class="${changeClass}" data-symbol="${stock.symbol}">${changeText}</span>
             `;
             stocksList.appendChild(stockItem);
         });
@@ -201,8 +202,7 @@ document.addEventListener('DOMContentLoaded', () => {
     
     // 更新股票价格
     async function updateStockPrices(stocks) {
-        const codes = stocks.map(stock => stock.code);
-        const data = await StockService.fetchStockData(codes);
+        const data = await StockService.fetchStockData(stocks);
         
         // Update cache
         Object.assign(stockInfoCache, data);
@@ -216,16 +216,15 @@ document.addEventListener('DOMContentLoaded', () => {
         const changeElements = document.querySelectorAll('.stock-change');
         
         nameElements.forEach(element => {
-            const code = element.dataset.code;
-            const info = stockInfoCache[code];
+            const symbol = element.dataset.symbol;
+            const info = stockInfoCache[symbol];
             if (info) {
-                element.textContent = info.name || code;
+                element.textContent = info.name || info.code;
             }
         });
         
         priceElements.forEach(element => {
-            const code = element.dataset.code;
-            const info = stockInfoCache[code];
+            const info = stockInfoCache[element.dataset.symbol];
             if (info) {
                 element.textContent = info.currentPrice.toFixed(2);
                 element.className = 'stock-price';
@@ -238,8 +237,7 @@ document.addEventListener('DOMContentLoaded', () => {
         });
         
         changeElements.forEach(element => {
-            const code = element.dataset.code;
-            const info = stockInfoCache[code];
+            const info = stockInfoCache[element.dataset.symbol];
             if (info) {
                 const changeText = `${info.changePercent > 0 ? '+' : ''}${info.changePercent.toFixed(2)}%`;
                 element.textContent = changeText;

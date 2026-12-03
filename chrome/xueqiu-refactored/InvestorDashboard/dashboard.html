@@ -120,9 +120,16 @@
 
             <div id="tab-watchlist" class="tab-content">
                 <table id="watchlist-table"></table>
-                <div class="actions">
-                    <input type="text" id="add-code-watchlist" placeholder="输入6位股票代码" maxlength="6">
+                <div class="actions security-add-actions">
+                    <input type="text" id="add-code-watchlist" placeholder="输入代码或 SH110081" maxlength="8" autocomplete="off">
+                    <select id="add-market-watchlist" aria-label="证券市场">
+                        <option value="AUTO">自动识别</option>
+                        <option value="SH">沪市</option>
+                        <option value="SZ">深市</option>
+                        <option value="BJ">北交所</option>
+                    </select>
                     <button id="add-btn-watchlist">添加至股池</button>
+                    <div id="security-resolution" class="security-resolution" aria-live="polite" hidden></div>
                 </div>
             </div>
 

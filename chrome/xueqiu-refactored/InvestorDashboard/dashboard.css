@@ -10,7 +10,7 @@
     /* 文字配色系统 (WCAG 2.1 AAA级标准) */
     --text-primary: rgba(0, 0, 0, 0.87); /* 卡片主文字 */
     --text-secondary: rgba(0, 0, 0, 0.6);  /* 卡片次要文字 */
-    --text-light: rgba(255, 255, 255, 0.95); /* 亮色文字，用于深色背景 */
+    --control-text: #253447;
     
     /* 字体系统 */
     --font-heading: 'Noto Serif SC', serif;
@@ -46,10 +46,7 @@
 
 body {
     font-family: var(--font-body);
-    background: linear-gradient(125deg, #173776, #3b82f6, #06b6d4, #10b981, #f59e0b, #3b82f6);
-    background-size: 400% 400%;
-    animation: gradientAnimation 20s ease infinite;
-    background-attachment: fixed;
+    background: #edf0f3;
     color: var(--text-primary);
     line-height: 1.75;
     font-size: 14px;
@@ -57,12 +54,6 @@ body {
     padding: var(--spacing-lg);
     overflow-x: hidden;
     letter-spacing: 0.02em;
-}
-
-@keyframes gradientAnimation {
-    0% { background-position: 0% 50%; }
-    50% { background-position: 100% 50%; }
-    100% { background-position: 0% 50%; }
 }
 
 /* 容器布局 */
@@ -108,7 +99,7 @@ header {
     align-items: center;
     padding: 0 0 var(--spacing-xl) 0; /* 调整内边距 */
     margin-bottom: var(--spacing-xl);
-    color: var(--text-light); /* 浅色文字 */
+    color: var(--control-text);
 }
 
 header h1 {
@@ -146,7 +137,7 @@ header h1 i {
 }
 
 .update-status span {
-    color: rgba(255,255,255,0.9);
+    color: var(--control-text);
     font-size: 0.875rem;
     font-weight: 500;
     white-space: nowrap;
@@ -163,7 +154,7 @@ header h1 i {
     font-family: var(--font-mono);
     font-size: 0.875rem;
     font-weight: 600;
-    color: var(--text-light);
+    color: var(--control-text);
     background: rgba(0,0,0,0.15);
     backdrop-filter: blur(15px);
     box-shadow: inset 0 1px 2px rgba(0,0,0,0.2);
@@ -250,7 +241,7 @@ header h1 i {
     position: relative;
     overflow: hidden;
     background: rgba(255,255,255,0.15);
-    color: var(--text-light);
+    color: var(--control-text);
     backdrop-filter: blur(10px);
     box-shadow: 0 4px 12px rgba(0,0,0,0.1);
 }
@@ -580,6 +571,63 @@ tbody tr:hover {
     border-radius: var(--radius-lg);
 }
 
+.security-add-actions {
+    align-items: center;
+}
+
+#add-market-watchlist {
+    min-width: 100px;
+}
+
+.security-resolution {
+    flex: 1 0 100%;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: var(--spacing-sm);
+    min-height: 32px;
+    padding: var(--spacing-sm) var(--spacing-md);
+    border: 1px solid rgba(0, 0, 0, 0.08);
+    border-radius: var(--radius-md);
+    background: rgba(255, 255, 255, 0.28);
+    color: var(--text-secondary);
+}
+
+.security-resolution[hidden] {
+    display: none;
+}
+
+.security-resolution.success {
+    color: #167b58;
+}
+
+.security-resolution.warning {
+    color: #7a5a13;
+}
+
+.security-resolution.error {
+    color: #a33a3a;
+}
+
+.security-choice-btn {
+    padding: 5px 10px;
+    background: rgba(255, 255, 255, 0.55);
+    color: var(--control-text);
+    box-shadow: none;
+}
+
+.market-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 4px;
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-radius: 4px;
+    color: var(--text-secondary);
+    font-size: 10px;
+    line-height: 16px;
+    vertical-align: 1px;
+}
+
 /* 输入框样式 */
 input[type="text"], 
 input[type="number"], 
@@ -698,10 +746,12 @@ textarea:focus {
 
 /* 预警配置单元格样式 */
 .alert-config-cell {
+    white-space: nowrap;
+}
+.alert-config-controls {
     display: flex;
     align-items: center;
     gap: var(--spacing-xs);
-    white-space: nowrap;
 }
 .alert-config-cell input[type="number"] {
     padding: 2px 4px;
