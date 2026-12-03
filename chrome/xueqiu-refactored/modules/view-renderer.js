@@ -55,11 +55,9 @@ export class ViewRenderer {
             content.className = 'tab-content';
             content.innerHTML = `
                 <div class="account-summary">
-                    <span>可用额: <input type="number" class="cash-input" data-account-id="${account.id}" value="${account.cash}"></span>
                     <span>当前金额: <span class="market-value">0.00</span></span>
                     <span>合计金额: <span class="total-assets">0.00</span></span>
                     <span>仓位: <span class="position-ratio">0.000%</span></span>
-                    <span>现金仓位: <span class="cash-position-ratio">0.000%</span></span>
                 </div>
                 <table class="holdings-table"></table>
                 <div class="actions">
@@ -111,7 +109,19 @@ export class ViewRenderer {
                 <td><button class="delete-btn delete-holding-btn" data-account-id="${account.id}" data-code="${security.code}" data-symbol="${security.symbol}">删除</button></td>
             </tr>`;
         }).join('');
-        table.innerHTML = headers + `<tbody>${rows}</tbody>`;
+        const cashRow = `
+            <tfoot>
+                <tr class="account-cash-row">
+                    <td>--</td>
+                    <td><b>现金</b></td>
+                    <td>--</td>
+                    <td>--</td>
+                    <td><input type="number" class="cash-input" data-account-id="${account.id}" value="${account.cash}" aria-label="现金金额"></td>
+                    <td><b class="cash-position-ratio">0.000%</b></td>
+                    <td>--</td>
+                </tr>
+            </tfoot>`;
+        table.innerHTML = headers + `<tbody>${rows}</tbody>` + cashRow;
     }
 
     renderWatchlist(containerId) {

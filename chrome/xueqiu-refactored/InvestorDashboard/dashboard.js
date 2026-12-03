@@ -479,13 +479,15 @@ document.addEventListener('DOMContentLoaded', function() {
         const account = appData.accounts.find(a => a.id === accountId);
         if (!account) return;
         const marketValue = Calculator.calculateMarketValue(account.holdings, stockInfoCache);
-        const summary = document.querySelector(`#${accountId} .account-summary`);
+        const accountContent = document.getElementById(accountId);
+        const summary = accountContent?.querySelector('.account-summary');
         if(summary) {
             summary.querySelector('.market-value').innerText = marketValue.toFixed(2);
             summary.querySelector('.total-assets').innerText = (marketValue + account.cash).toFixed(2);
             summary.querySelector('.position-ratio').innerText = `${Calculator.calculatePositionRatio(marketValue, totalAssets).toFixed(3)}%`;
-            summary.querySelector('.cash-position-ratio').innerText = `${Calculator.calculatePositionRatio(account.cash, totalAssets).toFixed(3)}%`;
         }
+        const cashPosition = accountContent?.querySelector('.cash-position-ratio');
+        if (cashPosition) cashPosition.innerText = `${Calculator.calculatePositionRatio(account.cash, totalAssets).toFixed(3)}%`;
     }
 
     init();

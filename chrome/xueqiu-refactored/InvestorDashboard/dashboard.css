@@ -1163,6 +1163,17 @@ td {
 .holdings-table th:nth-child(6) { width: 15%; }
 .holdings-table th:nth-child(7) { width: 10%; }
 
+.holdings-table .account-cash-row td {
+    background: #f7f8f9;
+}
+
+.holdings-table .cash-input {
+    width: 100%;
+    min-width: 0;
+    height: 24px;
+    padding: 2px 5px;
+}
+
 tbody tr {
     transition: none;
 }

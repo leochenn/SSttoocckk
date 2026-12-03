@@ -67,4 +67,15 @@ describe('ViewRenderer market-aware rendering', () => {
             .toEqual(['上证指数', '平安银行']);
         expect(appData.accounts[0].holdings.map(holding => holding.symbol)).toEqual(storedOrder);
     });
+
+    it('renders editable cash and cash position in a fixed account footer row', () => {
+        renderer.renderAccountContents('accounts');
+
+        const cashRow = document.querySelector('#acc1 .account-cash-row');
+        expect(cashRow).not.toBeNull();
+        expect(cashRow.querySelector('.cash-input').value).toBe('0');
+        expect(cashRow.querySelector('.cash-position-ratio').textContent).toBe('0.000%');
+        expect(document.querySelector('#acc1 .account-summary .cash-input')).toBeNull();
+        expect(document.querySelector('#acc1 .account-summary .cash-position-ratio')).toBeNull();
+    });
 });
