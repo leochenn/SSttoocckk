@@ -69,7 +69,6 @@ body {
 .notes-section,
 .summary-card,
 .calc-section,
-.account-summary,
 .net-asset-summary {
     background: rgba(255,255,255,0.25);
     backdrop-filter: blur(24px) saturate(180%);
@@ -665,16 +664,6 @@ textarea:focus {
     box-shadow: 0 0 0 3px rgba(0,0,0,0.05);
 }
 
-/* 账户摘要 */
-.account-summary {
-    padding: var(--spacing-lg);
-    margin-bottom: var(--spacing-lg);
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--spacing-lg);
-    align-items: center;
-}
-
 /* 计算器样式 */
 .calculator-container {
     display: grid;
@@ -905,7 +894,6 @@ main {
 .notes-section,
 .summary-card,
 .calc-section,
-.account-summary,
 .net-asset-summary {
     background: #ffffff;
     backdrop-filter: none;
@@ -1083,6 +1071,21 @@ button::before {
     line-height: 1.35;
 }
 
+.summary-card.privacy-revealed {
+    background: #fbfdff;
+    box-shadow: inset 0 -2px 0 rgba(85, 112, 138, 0.28);
+}
+
+.net-asset-summary .summary-row.privacy-revealed {
+    background: #fbfdff;
+    box-shadow: inset 2px 0 0 rgba(85, 112, 138, 0.28);
+}
+
+#toggle-privacy-btn.is-revealing {
+    border-color: #aeb9c5;
+    background: #e9eef3;
+}
+
 .value.editable {
     border-bottom-width: 1px;
 }
@@ -1144,34 +1147,292 @@ td {
 }
 
 /* 各账户使用相同列宽，避免切换标签时表格跳动 */
-.holdings-table {
+.holdings-table,
+.cash-table,
+.account-total-table {
     table-layout: fixed;
 }
 
 .holdings-table th,
-.holdings-table td {
+.holdings-table td,
+.cash-table td,
+.account-total-table td {
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
 }
 
-.holdings-table th:nth-child(1) { width: 12%; }
-.holdings-table th:nth-child(2) { width: 22%; }
-.holdings-table th:nth-child(3) { width: 12%; }
-.holdings-table th:nth-child(4) { width: 12%; }
-.holdings-table th:nth-child(5) { width: 17%; }
-.holdings-table th:nth-child(6) { width: 15%; }
-.holdings-table th:nth-child(7) { width: 10%; }
+.account-col-code { width: 12%; }
+.account-col-name { width: 22%; }
+.account-col-shares { width: 12%; }
+.account-col-price { width: 12%; }
+.account-col-amount { width: 17%; }
+.account-col-position { width: 15%; }
+.account-col-actions { width: 10%; }
 
-.holdings-table .account-cash-row td {
-    background: #f7f8f9;
+.cash-table {
+    margin-top: 16px;
 }
 
-.holdings-table .cash-input {
+.cash-table td {
+    background: #ffffff;
+}
+
+.cash-table .available-cash-input,
+.cash-table .pending-buy-input {
     width: 100%;
     min-width: 0;
     height: 24px;
     padding: 2px 5px;
+}
+
+.cash-table .pending-buy-row td {
+    background: #ffffff;
+}
+
+.holdings-table .stock-total-row td,
+.cash-table .cash-total-row td,
+.account-total-table .account-total-row td {
+    background: #eef1f4;
+    border-top-color: #c7d0d9;
+}
+
+#total-holdings-table .total-summary-row td {
+    background: #eef1f4;
+    border-top-color: #c7d0d9;
+}
+
+.account-total-table {
+    margin-top: 16px;
+}
+
+.cash-table .add-pending-buy-btn,
+.cash-table .delete-pending-buy-btn {
+    width: 100%;
+    min-width: 0;
+    padding: 3px 5px;
+    font-size: 11px;
+}
+
+body.confirm-modal-open {
+    overflow: hidden;
+}
+
+.total-summary-toolbar {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+}
+
+#generate-daily-summary-btn {
+    background: #eef1f4;
+    border-color: #c7d0d9;
+    color: #344252;
+}
+
+body.daily-summary-modal-open {
+    overflow: hidden;
+}
+
+.daily-summary-modal[hidden] {
+    display: none;
+}
+
+.daily-summary-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(35, 43, 52, 0.38);
+    backdrop-filter: blur(5px);
+}
+
+.daily-summary-modal-panel {
+    width: min(680px, 100%);
+    padding: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    border-radius: 8px;
+    background: rgba(250, 251, 252, 0.98);
+    box-shadow: 0 22px 60px rgba(31, 42, 54, 0.24), inset 0 1px 0 #ffffff;
+    animation: confirm-modal-enter 0.18s ease-out;
+}
+
+.daily-summary-modal-panel h3 {
+    margin: 0 0 12px;
+    color: #29323c;
+    font-size: 17px;
+    font-weight: 600;
+}
+
+#daily-summary-output {
+    width: 100%;
+    min-height: 420px;
+    resize: vertical;
+    padding: 12px;
+    background: #ffffff;
+    color: #29323c;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.65;
+}
+
+.daily-summary-modal-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+#daily-summary-copy-status {
+    margin-right: auto;
+    color: #4f6f5e;
+    font-size: 12px;
+}
+
+#daily-summary-close-btn,
+#daily-summary-copy-btn {
+    min-width: 88px;
+    padding: 6px 14px;
+    box-shadow: none;
+}
+
+#daily-summary-close-btn {
+    border-color: #cfd5dc;
+    background: #f4f6f8;
+    color: #4d5965;
+}
+
+#daily-summary-copy-btn {
+    border-color: #75889a;
+    background: #75889a;
+    color: #ffffff;
+}
+
+.confirm-modal[hidden] {
+    display: none;
+}
+
+.confirm-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 10000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(35, 43, 52, 0.38);
+    backdrop-filter: blur(5px);
+}
+
+.confirm-modal-panel {
+    width: min(420px, 100%);
+    padding: 26px 28px 22px;
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    border-radius: 12px;
+    background: rgba(250, 251, 252, 0.96);
+    box-shadow: 0 22px 60px rgba(31, 42, 54, 0.24), inset 0 1px 0 #ffffff;
+    text-align: center;
+    animation: confirm-modal-enter 0.18s ease-out;
+}
+
+.confirm-modal-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 42px;
+    height: 42px;
+    margin: 0 auto 12px;
+    border-radius: 50%;
+    background: #e9eef3;
+    color: #536b80;
+    font-family: var(--font-heading);
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.confirm-modal-panel h3 {
+    margin: 0 0 8px;
+    color: #29323c;
+    font-family: var(--font-heading);
+    font-size: 18px;
+    font-weight: 600;
+}
+
+.confirm-modal-panel p {
+    margin: 0;
+    color: #68717b;
+    font-size: 13px;
+    line-height: 1.7;
+}
+
+.confirm-modal-actions {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-top: 22px;
+}
+
+.confirm-modal-actions button {
+    min-width: 92px;
+    padding: 7px 16px;
+    border-radius: 4px;
+    box-shadow: none;
+    font-size: 13px;
+}
+
+#confirm-modal-cancel {
+    border-color: #cfd5dc;
+    background: #f4f6f8;
+    color: #4d5965;
+}
+
+#confirm-modal-confirm {
+    border-color: #75889a;
+    background: #75889a;
+    color: #ffffff;
+}
+
+.confirm-modal.is-danger .confirm-modal-icon {
+    background: #f9e7e7;
+    color: #a83f3f;
+}
+
+.confirm-modal.is-danger #confirm-modal-confirm {
+    border-color: #a94b4b;
+    background: #a94b4b;
+}
+
+#confirm-modal-cancel:hover {
+    background: #e9edf1;
+}
+
+#confirm-modal-confirm:hover {
+    background: #627688;
+}
+
+.confirm-modal.is-danger #confirm-modal-confirm:hover {
+    background: #943d3d;
+}
+
+#settle-btn.is-success-feedback {
+    border-color: #8fb3a0;
+    background: #e6f2eb;
+    color: #35664c;
+}
+
+@keyframes confirm-modal-enter {
+    from {
+        opacity: 0;
+        transform: translateY(8px) scale(0.98);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
 }
 
 tbody tr {
@@ -1212,7 +1473,6 @@ textarea:focus {
     box-shadow: 0 0 0 1px rgba(124, 138, 153, 0.16);
 }
 
-.account-summary,
 .net-asset-summary {
     gap: 14px;
     margin-bottom: 8px;

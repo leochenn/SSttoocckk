@@ -7,6 +7,7 @@ import { DataService } from '../modules/data-service.js';
 import { DashboardCalculator } from '../modules/dashboard-calculator.js';
 import { ViewRenderer } from '../modules/view-renderer.js';
 import { SecurityIdentifier } from '../modules/security.js';
+import { DailySummaryService } from '../modules/daily-summary.js';
 
 document.addEventListener('DOMContentLoaded', function() {
     
@@ -18,6 +19,10 @@ document.addEventListener('DOMContentLoaded', function() {
     let refreshInterval;
     let manualPrice = null;
     let pendingSecurityCandidates = [];
+    let privacyRevealTimer = null;
+    let isPrivacyRevealAll = false;
+    const hoveredPrivacyValueIds = new Set();
+    const PRIVACY_REVEAL_DURATION = 2000;
 
     const uiAnimator = new UIAnimator();
     const dragDropManager = new DragDropManager({
@@ -80,6 +85,27 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         }
 
+        document.querySelectorAll('.summary-card, .net-asset-summary .summary-row').forEach(item => {
+            const valueId = item.querySelector('.value')?.id;
+            if (!valueId) return;
+            item.addEventListener('mouseenter', () => {
+                hoveredPrivacyValueIds.add(valueId);
+                renderPrivacySensitiveValues();
+            });
+            item.addEventListener('mouseleave', () => {
+                hoveredPrivacyValueIds.delete(valueId);
+                renderPrivacySensitiveValues();
+            });
+        });
+        window.addEventListener('blur', concealTemporaryPrivacyReveals);
+        document.addEventListener('visibilitychange', () => {
+            if (document.hidden) concealTemporaryPrivacyReveals();
+        });
+        document.addEventListener('keydown', event => {
+            const modal = document.getElementById('daily-summary-modal');
+            if (event.key === 'Escape' && modal && !modal.hidden) closeDailySummaryDialog();
+        });
+
         if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.onMessage) {
             chrome.runtime.onMessage.addListener((message) => {
                 if (message.type === 'PORTFOLIO_UPDATED') {
@@ -87,6 +113,140 @@ document.addEventListener('DOMContentLoaded', function() {
                     updateDynamicValues();
                 }
             });
+        }
+    }
+
+    function renderDashboardWithPrivacy() {
+        viewRenderer.renderDashboard({
+            revealAll: isPrivacyRevealAll,
+            revealedSummaryIds: hoveredPrivacyValueIds
+        });
+    }
+
+    function renderPrivacySensitiveValues() {
+        renderDashboardWithPrivacy();
+        viewRenderer.updateNetAssetCalculation({
+            revealAll: isPrivacyRevealAll,
+            revealedNetAssetIds: hoveredPrivacyValueIds
+        });
+    }
+
+    function stopPrivacyReveal() {
+        if (privacyRevealTimer) clearTimeout(privacyRevealTimer);
+        privacyRevealTimer = null;
+        isPrivacyRevealAll = false;
+    }
+
+    function concealTemporaryPrivacyReveals() {
+        const hadTemporaryReveal = isPrivacyRevealAll || hoveredPrivacyValueIds.size > 0;
+        stopPrivacyReveal();
+        hoveredPrivacyValueIds.clear();
+        const activeElement = document.activeElement;
+        if (activeElement instanceof HTMLElement && activeElement.closest('.summary-card, .net-asset-summary .summary-row')) {
+            activeElement.blur();
+        }
+        if (hadTemporaryReveal && appData.settings.isPrivacyMode) {
+            renderPrivacySensitiveValues();
+        }
+    }
+
+    function startPrivacyReveal() {
+        stopPrivacyReveal();
+        isPrivacyRevealAll = true;
+        renderPrivacySensitiveValues();
+        privacyRevealTimer = setTimeout(() => {
+            privacyRevealTimer = null;
+            isPrivacyRevealAll = false;
+            renderPrivacySensitiveValues();
+        }, PRIVACY_REVEAL_DURATION);
+    }
+
+    function showConfirmation(message, options = {}) {
+        const {
+            title = '请确认',
+            confirmText = '确认',
+            danger = false
+        } = options;
+        const modal = document.getElementById('confirm-modal');
+        const titleElement = document.getElementById('confirm-modal-title');
+        const messageElement = document.getElementById('confirm-modal-message');
+        const cancelButton = document.getElementById('confirm-modal-cancel');
+        const confirmButton = document.getElementById('confirm-modal-confirm');
+        if (!modal || !titleElement || !messageElement || !cancelButton || !confirmButton) {
+            return Promise.resolve(false);
+        }
+
+        titleElement.textContent = title;
+        messageElement.textContent = message;
+        confirmButton.textContent = confirmText;
+        modal.classList.toggle('is-danger', danger);
+        modal.hidden = false;
+        document.body.classList.add('confirm-modal-open');
+        const previousFocus = document.activeElement;
+
+        return new Promise(resolve => {
+            const close = result => {
+                modal.hidden = true;
+                document.body.classList.remove('confirm-modal-open');
+                cancelButton.removeEventListener('click', handleCancel);
+                confirmButton.removeEventListener('click', handleConfirm);
+                modal.removeEventListener('click', handleBackdropClick);
+                document.removeEventListener('keydown', handleKeydown);
+                if (previousFocus instanceof HTMLElement) previousFocus.focus();
+                resolve(result);
+            };
+            const handleCancel = () => close(false);
+            const handleConfirm = () => close(true);
+            const handleBackdropClick = event => {
+                if (event.target === modal) close(false);
+            };
+            const handleKeydown = event => {
+                if (event.key === 'Escape') close(false);
+            };
+
+            cancelButton.addEventListener('click', handleCancel);
+            confirmButton.addEventListener('click', handleConfirm);
+            modal.addEventListener('click', handleBackdropClick);
+            document.addEventListener('keydown', handleKeydown);
+            confirmButton.focus();
+        });
+    }
+
+    function openDailySummaryDialog() {
+        const modal = document.getElementById('daily-summary-modal');
+        const output = document.getElementById('daily-summary-output');
+        const status = document.getElementById('daily-summary-copy-status');
+        if (!modal || !output) return;
+        output.value = DailySummaryService.generateSummary(appData, stockInfoCache, new Date());
+        if (status) status.textContent = '';
+        modal.hidden = false;
+        document.body.classList.add('daily-summary-modal-open');
+        output.focus();
+        output.setSelectionRange(0, 0);
+    }
+
+    function closeDailySummaryDialog() {
+        const modal = document.getElementById('daily-summary-modal');
+        if (!modal) return;
+        modal.hidden = true;
+        document.body.classList.remove('daily-summary-modal-open');
+    }
+
+    async function copyDailySummary() {
+        const output = document.getElementById('daily-summary-output');
+        const status = document.getElementById('daily-summary-copy-status');
+        if (!output) return;
+        try {
+            if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(output.value);
+            } else {
+                output.focus();
+                output.select();
+                if (!document.execCommand('copy')) throw new Error('copy failed');
+            }
+            if (status) status.textContent = '已复制到剪贴板';
+        } catch (error) {
+            if (status) status.textContent = '复制失败，请手动复制';
         }
     }
 
@@ -139,7 +299,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     updateCell(row, '.total-position-cell', `${Calculator.calculatePositionRatio(marketValue, totalAssets).toFixed(3)}%`);
                 }
             });
-            updateAccountSummary(account.id, totalAssets);
+            updateAccountTotals(account.id, totalAssets);
         });
 
         appData.watchlist.forEach(item => {
@@ -158,8 +318,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
         
         viewRenderer.renderTotalHoldings('total-holdings-table');
-        viewRenderer.updateNetAssetCalculation();
-        viewRenderer.renderDashboard();
+        renderPrivacySensitiveValues();
     }
 
     function renderAll() {
@@ -267,7 +426,11 @@ document.addEventListener('DOMContentLoaded', function() {
         }
         if (target.matches('.tab-delete-btn')) {
             const accountName = target.dataset.name || '当前账户';
-            if (confirm(`确定删除“${accountName}”吗？`)) {
+            if (await showConfirmation(`确定删除账户“${accountName}”吗？该账户的持仓和现金数据也会一并删除。`, {
+                title: '删除账户',
+                confirmText: '确认删除',
+                danger: true
+            })) {
                 Portfolio.deleteAccount(appData, target.dataset.accountId);
                 if (activeTabId === target.dataset.accountId) activeTabId = 'tab-total';
                 saveDataToLocalStorage();
@@ -282,9 +445,29 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
         if (target.id === 'toggle-privacy-btn') {
-            appData.settings.isPrivacyMode = !appData.settings.isPrivacyMode;
-            saveDataToLocalStorage();
-            viewRenderer.renderDashboard();
+            if (!appData.settings.isPrivacyMode) {
+                appData.settings.isPrivacyMode = true;
+                stopPrivacyReveal();
+                saveDataToLocalStorage();
+                renderPrivacySensitiveValues();
+            } else if (isPrivacyRevealAll) {
+                stopPrivacyReveal();
+                renderPrivacySensitiveValues();
+            } else {
+                startPrivacyReveal();
+            }
+            return;
+        }
+        if (target.id === 'generate-daily-summary-btn') {
+            openDailySummaryDialog();
+            return;
+        }
+        if (target.id === 'daily-summary-copy-btn') {
+            await copyDailySummary();
+            return;
+        }
+        if (target.id === 'daily-summary-close-btn' || target.id === 'daily-summary-modal') {
+            closeDailySummaryDialog();
             return;
         }
         if (target.id === 'add-account-btn') {
@@ -297,12 +480,22 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         if (target.id === 'settle-btn') {
-            if (confirm("确定要更新当前基准吗？")) {
+            if (await showConfirmation('确定要更新当前基准吗？同时会保存今日持仓快照。', {
+                title: '更新当前基准',
+                confirmText: '确认更新'
+            })) {
                 appData.settings.yesterdayAssets = Calculator.calculateTotalAssets(appData.accounts, stockInfoCache);
+                DailySummaryService.saveSnapshot(appData, stockInfoCache, new Date());
                 saveDataToLocalStorage(); 
                 renderAll(); 
-                alert('基准已更新！');
+                target.textContent = '已更新';
+                target.classList.add('is-success-feedback');
+                setTimeout(() => {
+                    target.textContent = '更新基准';
+                    target.classList.remove('is-success-feedback');
+                }, 1500);
             }
+            return;
         }
         if (target.id === 'export-data-btn') DataService.export(appData);
         if (target.id === 'import-data-btn') document.getElementById('import-file-input').click();
@@ -345,6 +538,38 @@ document.addEventListener('DOMContentLoaded', function() {
                 renderAll();
             }
         }
+        if (target.matches('.add-pending-buy-btn')) {
+            const account = appData.accounts.find(item => item.id === target.dataset.accountId);
+            if (account && (!Array.isArray(account.pendingBuyOrders) || account.pendingBuyOrders.length === 0)) {
+                // 首笔输入始终占用“未成交买单冻结”主行；按钮新增的是下一笔。
+                Portfolio.addPendingBuyOrder(appData, target.dataset.accountId);
+            }
+            const order = Portfolio.addPendingBuyOrder(appData, target.dataset.accountId);
+            if (order) {
+                saveDataToLocalStorage();
+                viewRenderer.renderAccountContents('accounts-content-container');
+                viewRenderer.setActiveTab();
+                updateDynamicValues();
+                const input = document.querySelector(`.pending-buy-input[data-order-id="${order.id}"]`);
+                input?.focus();
+                input?.select();
+            }
+            return;
+        }
+        if (target.matches('.delete-pending-buy-btn')) {
+            if (await showConfirmation('确定删除这笔未成交买单吗？删除后现金合计将重新计算。', {
+                title: '删除未成交买单',
+                confirmText: '确认删除',
+                danger: true
+            })) {
+                Portfolio.deletePendingBuyOrder(appData, target.dataset.accountId, target.dataset.orderId);
+                saveDataToLocalStorage();
+                viewRenderer.renderAccountContents('accounts-content-container');
+                viewRenderer.setActiveTab();
+                updateDynamicValues();
+            }
+            return;
+        }
         if (target.id === 'calc-reset-price-btn') { manualPrice = null; performCalculations(); }
         if (target.id === 'add-breakdown-btn') {
             const descInput = document.getElementById('add-breakdown-description');
@@ -358,7 +583,23 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         if (target.matches('.delete-btn')) {
-            if (confirm('确定要删除吗？')) {
+            let deleteMessage = '确定删除这条记录吗？删除后将无法恢复。';
+            let deleteTitle = '确认删除';
+            if (target.matches('.delete-holding-btn')) {
+                deleteTitle = '删除持仓';
+                deleteMessage = '确定删除这条持仓记录吗？';
+            } else if (target.matches('.delete-watchlist-btn')) {
+                deleteTitle = '删除自选项目';
+                deleteMessage = '确定从自选列表中删除这个项目吗？';
+            } else if (target.matches('.delete-breakdown-btn')) {
+                deleteTitle = '删除调整项';
+                deleteMessage = '确定删除这条调整明细吗？';
+            }
+            if (await showConfirmation(deleteMessage, {
+                title: deleteTitle,
+                confirmText: '确认删除',
+                danger: true
+            })) {
                 if (target.matches('.delete-holding-btn')) Portfolio.deleteHolding(appData, target.dataset.accountId, target.dataset.symbol || target.dataset.code);
                 if (target.matches('.delete-watchlist-btn')) Portfolio.removeFromWatchlist(appData, target.dataset.symbol || target.dataset.code);
                 if (target.matches('.delete-breakdown-btn')) appData.assetBreakdown = appData.assetBreakdown.filter(item => item.id !== target.dataset.breakdownId);
@@ -370,9 +611,33 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function handleGlobalChange(e) {
         const target = e.target;
-        if (target.matches('.cash-input')) {
+        if (target.matches('.available-cash-input')) {
             const account = appData.accounts.find(a => a.id === target.dataset.accountId);
-            if(account) { account.cash = parseFloat(target.value) || 0; saveDataToLocalStorage(); updateDynamicValues(); }
+            if (account) {
+                account.availableCash = parseFloat(target.value) || 0;
+                Portfolio.syncAccountCash(account);
+                target.value = account.availableCash;
+                saveDataToLocalStorage();
+                updateDynamicValues();
+            }
+        }
+        if (target.matches('.pending-buy-input')) {
+            const amount = Math.max(0, parseFloat(target.value) || 0);
+            let orderId = target.dataset.orderId;
+            if (!orderId) {
+                const order = Portfolio.addPendingBuyOrder(appData, target.dataset.accountId);
+                orderId = order?.id;
+                if (orderId) {
+                    target.dataset.orderId = orderId;
+                    const ratio = target.closest('tr')?.querySelector('.pending-buy-position-ratio');
+                    if (ratio) ratio.dataset.orderId = orderId;
+                }
+            }
+            if (orderId && Portfolio.updatePendingBuyOrder(appData, target.dataset.accountId, orderId, amount)) {
+                target.value = amount;
+                saveDataToLocalStorage();
+                updateDynamicValues();
+            }
         }
         if (target.matches('.ytd-price-input-watchlist')) {
             appData.ytdData[target.dataset.symbol || target.dataset.code] = parseFloat(target.value) || 0;
@@ -475,19 +740,33 @@ document.addEventListener('DOMContentLoaded', function() {
         return manualPrice !== null && manualPrice > 0 ? manualPrice : (stockInfoCache[selectedCode]?.price || 0);
     }
 
-    function updateAccountSummary(accountId, totalAssets) {
+    function updateAccountTotals(accountId, totalAssets) {
         const account = appData.accounts.find(a => a.id === accountId);
         if (!account) return;
         const marketValue = Calculator.calculateMarketValue(account.holdings, stockInfoCache);
+        const cashTotal = Calculator.calculateAccountCash(account);
+        const accountTotal = marketValue + cashTotal;
         const accountContent = document.getElementById(accountId);
-        const summary = accountContent?.querySelector('.account-summary');
-        if(summary) {
-            summary.querySelector('.market-value').innerText = marketValue.toFixed(2);
-            summary.querySelector('.total-assets').innerText = (marketValue + account.cash).toFixed(2);
-            summary.querySelector('.position-ratio').innerText = `${Calculator.calculatePositionRatio(marketValue, totalAssets).toFixed(3)}%`;
+        const stockTotalValue = accountContent?.querySelector('.stock-total-value');
+        if (stockTotalValue) stockTotalValue.innerText = marketValue.toFixed(2);
+        const stockTotalPosition = accountContent?.querySelector('.stock-total-position-ratio');
+        if (stockTotalPosition) stockTotalPosition.innerText = `${Calculator.calculatePositionRatio(marketValue, totalAssets).toFixed(3)}%`;
+        const availableCashPosition = accountContent?.querySelector('.available-cash-position-ratio');
+        if (availableCashPosition) {
+            availableCashPosition.innerText = `${Calculator.calculatePositionRatio(Number(account.availableCash) || 0, totalAssets).toFixed(3)}%`;
         }
+        accountContent?.querySelectorAll('.pending-buy-position-ratio').forEach(ratio => {
+            const order = account.pendingBuyOrders?.find(item => item.id === ratio.dataset.orderId);
+            ratio.innerText = `${Calculator.calculatePositionRatio(Number(order?.amount) || 0, totalAssets).toFixed(3)}%`;
+        });
+        const cashTotalValue = accountContent?.querySelector('.cash-total-value');
+        if (cashTotalValue) cashTotalValue.innerText = cashTotal.toFixed(2);
         const cashPosition = accountContent?.querySelector('.cash-position-ratio');
-        if (cashPosition) cashPosition.innerText = `${Calculator.calculatePositionRatio(account.cash, totalAssets).toFixed(3)}%`;
+        if (cashPosition) cashPosition.innerText = `${Calculator.calculatePositionRatio(cashTotal, totalAssets).toFixed(3)}%`;
+        const accountTotalValue = accountContent?.querySelector('.account-total-value');
+        if (accountTotalValue) accountTotalValue.innerText = accountTotal.toFixed(2);
+        const accountTotalPosition = accountContent?.querySelector('.account-total-position-ratio');
+        if (accountTotalPosition) accountTotalPosition.innerText = `${Calculator.calculatePositionRatio(accountTotal, totalAssets).toFixed(3)}%`;
     }
 
     init();

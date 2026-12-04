@@ -5,6 +5,19 @@
 import { Calculator } from './calculator.js';
 import { SecurityIdentifier } from './security.js';
 
+const ACCOUNT_TABLE_COLGROUP = `
+    <colgroup>
+        <col class="account-col-code">
+        <col class="account-col-name">
+        <col class="account-col-shares">
+        <col class="account-col-price">
+        <col class="account-col-amount">
+        <col class="account-col-position">
+        <col class="account-col-actions">
+    </colgroup>`;
+
+const ACCOUNT_TABLE_HEADERS = '<thead><tr><th>代码</th><th>名称</th><th>数量</th><th>当前值</th><th>小计</th><th>总占比</th><th>操作</th></tr></thead>';
+
 export class ViewRenderer {
     constructor(options) {
         this.getAppData = options.getAppData;
@@ -54,12 +67,9 @@ export class ViewRenderer {
             content.dataset.tabId = account.id;
             content.className = 'tab-content';
             content.innerHTML = `
-                <div class="account-summary">
-                    <span>当前金额: <span class="market-value">0.00</span></span>
-                    <span>合计金额: <span class="total-assets">0.00</span></span>
-                    <span>仓位: <span class="position-ratio">0.000%</span></span>
-                </div>
                 <table class="holdings-table"></table>
+                <table class="cash-table" aria-label="${account.name}现金明细"></table>
+                <table class="account-total-table" aria-label="${account.name}账户合计"></table>
                 <div class="actions">
                      <select class="add-code-input"></select>
                      <input type="number" class="add-shares-input" placeholder="输入数量">
@@ -80,11 +90,12 @@ export class ViewRenderer {
             });
 
             this.renderAccountTable(account, content.querySelector('.holdings-table'), stockInfoCache);
+            this.renderCashTable(account, content.querySelector('.cash-table'));
+            this.renderAccountTotal(account, content.querySelector('.account-total-table'));
         });
     }
 
     renderAccountTable(account, table, stockInfoCache) {
-        const headers = `<thead><tr><th>代码</th><th>名称</th><th>数量</th><th>当前值</th><th>小计</th><th>总占比</th><th>操作</th></tr></thead>`;
         const sortedHoldings = account.holdings.map((h, originalIndex) => {
             const security = SecurityIdentifier.normalizeSecurity(h);
             if (!security) return null;
@@ -109,19 +120,92 @@ export class ViewRenderer {
                 <td><button class="delete-btn delete-holding-btn" data-account-id="${account.id}" data-code="${security.code}" data-symbol="${security.symbol}">删除</button></td>
             </tr>`;
         }).join('');
-        const cashRow = `
+        const stockTotal = Calculator.calculateMarketValue(account.holdings, stockInfoCache);
+        const totalAssets = Calculator.calculateTotalAssets(this.getAppData().accounts, stockInfoCache);
+        const stockTotalPosition = Calculator.calculatePositionRatio(stockTotal, totalAssets);
+        const stockTotalRow = `
             <tfoot>
-                <tr class="account-cash-row">
+                <tr class="stock-total-row">
                     <td>--</td>
-                    <td><b>现金</b></td>
+                    <td><b>股票合计</b></td>
                     <td>--</td>
                     <td>--</td>
-                    <td><input type="number" class="cash-input" data-account-id="${account.id}" value="${account.cash}" aria-label="现金金额"></td>
-                    <td><b class="cash-position-ratio">0.000%</b></td>
+                    <td><b class="stock-total-value">${stockTotal.toFixed(2)}</b></td>
+                    <td><b class="stock-total-position-ratio">${stockTotalPosition.toFixed(3)}%</b></td>
                     <td>--</td>
                 </tr>
             </tfoot>`;
-        table.innerHTML = headers + `<tbody>${rows}</tbody>` + cashRow;
+        table.innerHTML = ACCOUNT_TABLE_COLGROUP + ACCOUNT_TABLE_HEADERS + `<tbody>${rows}</tbody>` + stockTotalRow;
+    }
+
+    renderCashTable(account, table) {
+        const availableCash = account.availableCash === undefined
+            ? Number(account.cash) || 0
+            : Number(account.availableCash) || 0;
+        const pendingBuyOrders = Array.isArray(account.pendingBuyOrders) ? account.pendingBuyOrders : [];
+        const cashTotal = Calculator.calculateAccountCash(account);
+        const totalAssets = Calculator.calculateTotalAssets(this.getAppData().accounts, this.getStockInfoCache());
+        const primaryPendingBuy = pendingBuyOrders[0];
+        const pendingRows = pendingBuyOrders.slice(1).map((order, index) => `
+            <tr class="pending-buy-row">
+                <td>--</td>
+                <td>未成交买单冻结 ${index + 2}</td>
+                <td>--</td>
+                <td>--</td>
+                <td><input type="number" class="pending-buy-input" data-account-id="${account.id}" data-order-id="${order.id}" value="${Number(order.amount) || 0}" min="0" step="0.01" aria-label="未成交买单 ${index + 2} 金额"></td>
+                <td><span class="pending-buy-position-ratio" data-order-id="${order.id}">${Calculator.calculatePositionRatio(Number(order.amount) || 0, totalAssets).toFixed(3)}%</span></td>
+                <td><button type="button" class="delete-btn delete-pending-buy-btn" data-account-id="${account.id}" data-order-id="${order.id}">删除</button></td>
+            </tr>`).join('');
+
+        table.innerHTML = ACCOUNT_TABLE_COLGROUP + `
+            <tbody>
+                <tr class="available-cash-row">
+                    <td>--</td>
+                    <td>可用现金</td>
+                    <td>--</td>
+                    <td>--</td>
+                    <td><input type="number" class="available-cash-input" data-account-id="${account.id}" value="${availableCash}" step="0.01" aria-label="可用现金"></td>
+                    <td><span class="available-cash-position-ratio">${Calculator.calculatePositionRatio(availableCash, totalAssets).toFixed(3)}%</span></td>
+                    <td>--</td>
+                </tr>
+                <tr class="pending-buy-summary-row">
+                    <td>--</td>
+                    <td>未成交买单冻结</td>
+                    <td>--</td>
+                    <td>--</td>
+                    <td><input type="number" class="pending-buy-input" data-account-id="${account.id}" data-order-id="${primaryPendingBuy?.id || ''}" value="${Number(primaryPendingBuy?.amount) || 0}" min="0" step="0.01" aria-label="未成交买单 1 金额"></td>
+                    <td><span class="pending-buy-position-ratio" data-order-id="${primaryPendingBuy?.id || ''}">${Calculator.calculatePositionRatio(Number(primaryPendingBuy?.amount) || 0, totalAssets).toFixed(3)}%</span></td>
+                    <td><button type="button" class="add-pending-buy-btn" data-account-id="${account.id}">新增买单</button></td>
+                </tr>
+                ${pendingRows}
+                <tr class="cash-total-row">
+                    <td>--</td>
+                    <td><b>现金合计</b></td>
+                    <td>--</td>
+                    <td>--</td>
+                    <td><b class="cash-total-value">${cashTotal.toFixed(2)}</b></td>
+                    <td><b class="cash-position-ratio">${Calculator.calculatePositionRatio(cashTotal, totalAssets).toFixed(3)}%</b></td>
+                    <td>--</td>
+                </tr>
+            </tbody>`;
+    }
+
+    renderAccountTotal(account, table) {
+        const stockTotal = Calculator.calculateMarketValue(account.holdings, this.getStockInfoCache());
+        const accountTotal = stockTotal + Calculator.calculateAccountCash(account);
+        const totalAssets = Calculator.calculateTotalAssets(this.getAppData().accounts, this.getStockInfoCache());
+        table.innerHTML = ACCOUNT_TABLE_COLGROUP + `
+            <tbody>
+                <tr class="account-total-row">
+                    <td>--</td>
+                    <td><b>账户合计</b></td>
+                    <td>--</td>
+                    <td>--</td>
+                    <td><b class="account-total-value">${accountTotal.toFixed(2)}</b></td>
+                    <td><b class="account-total-position-ratio">${Calculator.calculatePositionRatio(accountTotal, totalAssets).toFixed(3)}%</b></td>
+                    <td>--</td>
+                </tr>
+            </tbody>`;
     }
 
     renderWatchlist(containerId) {
@@ -180,7 +264,7 @@ export class ViewRenderer {
         const allHoldings = {};
         let totalCash = 0;
         appData.accounts.forEach(acc => {
-            totalCash += acc.cash;
+            totalCash += Calculator.calculateAccountCash(acc);
             acc.holdings.forEach(h => {
                 const security = SecurityIdentifier.normalizeSecurity(h);
                 if (!security) return;
@@ -205,8 +289,18 @@ export class ViewRenderer {
             return `<tr><td>${h.code}<span class="market-badge">${SecurityIdentifier.getMarketLabel(h)}</span></td><td>${info.name}</td><td>${h.shares.toLocaleString()}</td><td>${(Math.round(info.price * 1000) / 1000).toString()}</td><td>${marketValue.toFixed(2)}</td><td>${positionRatio}</td></tr>`;
         }).join('');
     
+        const totalStockValue = sortedHoldings.reduce((sum, item) => sum + item.marketValue, 0);
+        const stockPositionRatio = `${Calculator.calculatePositionRatio(totalStockValue, totalAssets).toFixed(3)}%`;
         const cashPositionRatio = `${Calculator.calculatePositionRatio(totalCash, totalAssets).toFixed(3)}%`;
-        const footer = `<tfoot><tr><td>--</td><td><b>可用额合计</b></td><td>--</td><td>--</td><td><b>${totalCash.toFixed(2)}</b></td><td><b>${cashPositionRatio}</b></td></tr></tfoot>`;
+        const footer = `
+            <tfoot>
+                <tr class="total-summary-row total-stock-row">
+                    <td>--</td><td><b>股票合计</b></td><td>--</td><td>--</td><td><b>${totalStockValue.toFixed(2)}</b></td><td><b>${stockPositionRatio}</b></td>
+                </tr>
+                <tr class="total-summary-row total-cash-row">
+                    <td>--</td><td><b>现金合计</b></td><td>--</td><td>--</td><td><b>${totalCash.toFixed(2)}</b></td><td><b>${cashPositionRatio}</b></td>
+                </tr>
+            </tfoot>`;
         table.innerHTML = headers + `<tbody>${rows}</tbody>` + footer;
     }
 
@@ -240,14 +334,24 @@ export class ViewRenderer {
         document.querySelectorAll('.tab-content').forEach(content => content.classList.toggle('active', content.id === activeTabId || content.dataset.tabId === activeTabId));
     }
 
-    renderDashboard() {
+    renderDashboard(privacyState = {}) {
         const appData = this.getAppData();
         const stockInfoCache = this.getStockInfoCache();
-        const isPrivacy = appData.settings.isPrivacyMode;
+        const isPrivacyEnabled = appData.settings.isPrivacyMode;
+        const revealAll = Boolean(privacyState.revealAll);
+        const revealedSummaryIds = privacyState.revealedSummaryIds instanceof Set
+            ? privacyState.revealedSummaryIds
+            : new Set(privacyState.revealedSummaryIds || []);
+        const isMasked = id => isPrivacyEnabled && !revealAll && !revealedSummaryIds.has(id);
         const privacyText = '******';
         
         const privacyBtn = document.getElementById('toggle-privacy-btn');
-        if (privacyBtn) privacyBtn.innerText = isPrivacy ? '显示' : '隐藏';
+        if (privacyBtn) {
+            const isAllVisible = !isPrivacyEnabled || revealAll;
+            privacyBtn.innerText = isAllVisible ? '隐藏' : '显示';
+            privacyBtn.classList.toggle('is-revealing', isPrivacyEnabled && revealAll);
+            privacyBtn.setAttribute('aria-label', isAllVisible ? '立即隐藏隐私数据' : '临时显示全部隐私数据');
+        }
 
         const realtimeAssets = Calculator.calculateTotalAssets(appData.accounts, stockInfoCache);
         const yesterdayAssets = appData.settings.yesterdayAssets;
@@ -255,39 +359,60 @@ export class ViewRenderer {
         const totalCost = appData.settings.totalCost;
         const ytdPl = Calculator.calculateProfit(realtimeAssets, totalCost);
 
-        this.updateText('summary-realtime-assets', isPrivacy ? privacyText : realtimeAssets.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        this.updateText('summary-realtime-assets', isMasked('summary-realtime-assets') ? privacyText : realtimeAssets.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
         
         const yesterdayAssetsEl = document.getElementById('summary-yesterday-assets');
         if (document.activeElement !== yesterdayAssetsEl) {
-            this.updateText('summary-yesterday-assets', isPrivacy ? privacyText : yesterdayAssets.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+            this.updateText('summary-yesterday-assets', isMasked('summary-yesterday-assets') ? privacyText : yesterdayAssets.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
         }
         
         const totalCostEl = document.getElementById('summary-total-cost');
         if (document.activeElement !== totalCostEl) {
-            this.updateText('summary-total-cost', isPrivacy ? privacyText : totalCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+            this.updateText('summary-total-cost', isMasked('summary-total-cost') ? privacyText : totalCost.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
         }
         
-        this.updateValueAndClass('summary-today-pl', todayPl, isPrivacy);
-        this.updateValueAndClass('summary-ytd-pl', ytdPl, isPrivacy);
+        this.updateValueAndClass('summary-today-pl', todayPl, isMasked('summary-today-pl'));
+        this.updateValueAndClass('summary-ytd-pl', ytdPl, isMasked('summary-ytd-pl'));
+
+        [
+            'summary-realtime-assets',
+            'summary-yesterday-assets',
+            'summary-today-pl',
+            'summary-ytd-pl',
+            'summary-total-cost'
+        ].forEach(id => {
+            const card = document.getElementById(id)?.closest('.summary-card');
+            if (card) card.classList.toggle('privacy-revealed', isPrivacyEnabled && !isMasked(id));
+        });
     }
 
-    updateNetAssetCalculation() {
+    updateNetAssetCalculation(privacyState = {}) {
         const appData = this.getAppData();
         const stockInfoCache = this.getStockInfoCache();
         const totalAssets = Calculator.calculateTotalAssets(appData.accounts, stockInfoCache);
         const totalDeductions = appData.assetBreakdown.reduce((sum, item) => sum + item.amount, 0);
         const personalNetAssets = totalAssets - totalDeductions;
-        const isPrivacy = appData.settings.isPrivacyMode;
+        const isPrivacyEnabled = appData.settings.isPrivacyMode;
+        const revealAll = Boolean(privacyState.revealAll);
+        const revealedNetAssetIds = privacyState.revealedNetAssetIds instanceof Set
+            ? privacyState.revealedNetAssetIds
+            : new Set(privacyState.revealedNetAssetIds || []);
+        const isMasked = id => isPrivacyEnabled && !revealAll && !revealedNetAssetIds.has(id);
         const privacyText = '******';
         
-        this.updateText('total-assets-display', isPrivacy ? privacyText : totalAssets.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
-        this.updateText('total-deductions-display', isPrivacy ? privacyText : totalDeductions.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        this.updateText('total-assets-display', isMasked('total-assets-display') ? privacyText : totalAssets.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+        this.updateText('total-deductions-display', isMasked('total-deductions-display') ? privacyText : totalDeductions.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
         
         const netAssetEl = document.getElementById('personal-net-assets-display');
         if (netAssetEl) {
-            netAssetEl.innerText = isPrivacy ? privacyText : personalNetAssets.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+            netAssetEl.innerText = isMasked('personal-net-assets-display') ? privacyText : personalNetAssets.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
             netAssetEl.className = `value ${personalNetAssets > 0 ? 'positive' : (personalNetAssets < 0 ? 'negative' : '')}`;
         }
+
+        ['total-assets-display', 'total-deductions-display', 'personal-net-assets-display'].forEach(id => {
+            const row = document.getElementById(id)?.closest('.summary-row');
+            if (row) row.classList.toggle('privacy-revealed', isPrivacyEnabled && !isMasked(id));
+        });
     }
 
     updateText(id, text) {

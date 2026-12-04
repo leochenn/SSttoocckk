@@ -77,6 +77,9 @@
             </div>
 
             <div id="tab-total" class="tab-content">
+                <div class="total-summary-toolbar">
+                    <button type="button" id="generate-daily-summary-btn">生成盘后总结</button>
+                </div>
                 <table id="total-holdings-table"></table>
                 
                 <div class="asset-breakdown-section">
@@ -227,6 +230,30 @@
             <textarea id="notes-textarea" placeholder="在此输入您的备注信息..."></textarea>
         </section>
     </main>
+
+    <div id="confirm-modal" class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-modal-title" aria-describedby="confirm-modal-message" hidden>
+        <div class="confirm-modal-panel">
+            <div class="confirm-modal-icon" aria-hidden="true">!</div>
+            <h3 id="confirm-modal-title">确认删除</h3>
+            <p id="confirm-modal-message">删除后将无法恢复，确定要继续吗？</p>
+            <div class="confirm-modal-actions">
+                <button type="button" id="confirm-modal-cancel">取消</button>
+                <button type="button" id="confirm-modal-confirm">确认</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="daily-summary-modal" class="daily-summary-modal" role="dialog" aria-modal="true" aria-labelledby="daily-summary-modal-title" hidden>
+        <div class="daily-summary-modal-panel">
+            <h3 id="daily-summary-modal-title">每日盘后总结</h3>
+            <textarea id="daily-summary-output" aria-label="盘后总结内容"></textarea>
+            <div class="daily-summary-modal-actions">
+                <span id="daily-summary-copy-status" aria-live="polite"></span>
+                <button type="button" id="daily-summary-close-btn">关闭</button>
+                <button type="button" id="daily-summary-copy-btn">复制内容</button>
+            </div>
+        </div>
+    </div>
 
     <script type="module" src="dashboard.js"></script>
 </body>

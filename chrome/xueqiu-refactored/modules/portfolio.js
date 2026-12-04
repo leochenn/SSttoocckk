@@ -1,4 +1,5 @@
 import { SecurityIdentifier } from './security.js';
+import { Calculator } from './calculator.js';
 
 /**
  * 雪球监控助手 - 投资组合领域逻辑
@@ -15,6 +16,8 @@ export class Portfolio {
                 id: 'acc' + Date.now(),
                 name: '初始账户',
                 cash: 0,
+                availableCash: 0,
+                pendingBuyOrders: [],
                 holdings: []
             }],
             watchlist: [],
@@ -25,6 +28,7 @@ export class Portfolio {
             },
             ytdData: {},
             assetBreakdown: [],
+            holdingSnapshots: [],
             notes: ""
         };
     }
@@ -37,6 +41,8 @@ export class Portfolio {
             id: 'acc' + Date.now() + Math.random().toString(36).substr(2, 5),
             name: name || `账户${data.accounts.length + 1}`,
             cash: 0,
+            availableCash: 0,
+            pendingBuyOrders: [],
             holdings: []
         };
         data.accounts.push(newAccount);
@@ -81,6 +87,39 @@ export class Portfolio {
             const key = SecurityIdentifier.getKey(identifier);
             account.holdings = account.holdings.filter(h => SecurityIdentifier.getKey(h) !== key);
         }
+    }
+
+    static syncAccountCash(account) {
+        if (account) account.cash = Calculator.calculateAccountCash(account);
+    }
+
+    static addPendingBuyOrder(data, accountId) {
+        const account = data.accounts.find(a => a.id === accountId);
+        if (!account) return null;
+        if (!Array.isArray(account.pendingBuyOrders)) account.pendingBuyOrders = [];
+        const order = {
+            id: `pendingBuy${Date.now()}${Math.random().toString(36).slice(2, 7)}`,
+            amount: 0
+        };
+        account.pendingBuyOrders.push(order);
+        this.syncAccountCash(account);
+        return order;
+    }
+
+    static updatePendingBuyOrder(data, accountId, orderId, amount) {
+        const account = data.accounts.find(a => a.id === accountId);
+        const order = account?.pendingBuyOrders?.find(item => item.id === orderId);
+        if (!order) return false;
+        order.amount = Math.max(0, Number(amount) || 0);
+        this.syncAccountCash(account);
+        return true;
+    }
+
+    static deletePendingBuyOrder(data, accountId, orderId) {
+        const account = data.accounts.find(a => a.id === accountId);
+        if (!account || !Array.isArray(account.pendingBuyOrders)) return;
+        account.pendingBuyOrders = account.pendingBuyOrders.filter(item => item.id !== orderId);
+        this.syncAccountCash(account);
     }
 
     /**

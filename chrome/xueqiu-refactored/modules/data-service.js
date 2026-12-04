@@ -1,4 +1,6 @@
 import { SecurityIdentifier } from './security.js';
+import { Calculator } from './calculator.js';
+import { DailySummaryService } from './daily-summary.js';
 
 /**
  * 雪球监控助手 - 数据持久化与服务模块
@@ -36,6 +38,7 @@ export class DataService {
             if (!data.settings) data.settings = {};
             if (data.settings.isPrivacyMode === undefined) data.settings.isPrivacyMode = false;
             if (data.assetBreakdown === undefined) data.assetBreakdown = [];
+            data.holdingSnapshots = DailySummaryService.normalizeSnapshots(data.holdingSnapshots);
             if (!data.ytdData) data.ytdData = {};
             if (!Array.isArray(data.watchlist)) data.watchlist = [];
             if (!Array.isArray(data.accounts)) data.accounts = [];
@@ -60,6 +63,25 @@ export class DataService {
                 account.holdings = account.holdings.map(holding =>
                     SecurityIdentifier.normalizeSecurity(holding) || holding
                 );
+
+                // 旧版 cash 是手工录入值，迁移后将其作为“可用现金”。
+                if (account.availableCash === undefined) {
+                    account.availableCash = Number(account.cash) || 0;
+                } else {
+                    account.availableCash = Number(account.availableCash) || 0;
+                }
+                if (!Array.isArray(account.pendingBuyOrders)) account.pendingBuyOrders = [];
+                account.pendingBuyOrders = account.pendingBuyOrders.map((order, index) => {
+                    const source = typeof order === 'object' && order !== null
+                        ? order
+                        : { amount: order };
+                    return {
+                        id: source.id || `pendingBuy-${account.id || 'account'}-${index}`,
+                        amount: Math.max(0, Number(source.amount) || 0)
+                    };
+                });
+                // 保留 cash 作为导出数据中的兼容字段，但它始终是计算结果。
+                account.cash = Calculator.calculateAccountCash(account);
             });
 
             return data;

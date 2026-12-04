@@ -8,10 +8,30 @@ describe('Portfolio', () => {
         data = Portfolio.createDefaultData();
     });
 
+    it('should initialize holding snapshot history', () => {
+        expect(data.holdingSnapshots).toEqual([]);
+    });
+
     it('should add a new account', () => {
         Portfolio.addAccount(data, 'Test Account');
         expect(data.accounts).toHaveLength(2);
         expect(data.accounts[1].name).toBe('Test Account');
+        expect(data.accounts[1].availableCash).toBe(0);
+        expect(data.accounts[1].pendingBuyOrders).toEqual([]);
+    });
+
+    it('should add, update and remove pending buy orders', () => {
+        const account = data.accounts[0];
+        account.availableCash = 1000;
+        const order = Portfolio.addPendingBuyOrder(data, account.id);
+
+        expect(order).not.toBeNull();
+        expect(Portfolio.updatePendingBuyOrder(data, account.id, order.id, 250)).toBe(true);
+        expect(account.cash).toBe(1250);
+
+        Portfolio.deletePendingBuyOrder(data, account.id, order.id);
+        expect(account.pendingBuyOrders).toEqual([]);
+        expect(account.cash).toBe(1000);
     });
 
     it('should delete an account', () => {

@@ -7,6 +7,28 @@ import { SecurityIdentifier } from './security.js';
 
 export class Calculator {
     /**
+     * 计算账户内所有未成交买单的冻结金额
+     */
+    static calculatePendingBuyAmount(account) {
+        if (!Array.isArray(account?.pendingBuyOrders)) return 0;
+        return account.pendingBuyOrders.reduce((total, order) => {
+            const amount = typeof order === 'object' ? order.amount : order;
+            return total + Math.max(0, Number(amount) || 0);
+        }, 0);
+    }
+
+    /**
+     * 计算账户现金合计：可用现金 + 未成交买单冻结
+     * 旧数据没有 availableCash 时，继续使用 cash 作为可用现金。
+     */
+    static calculateAccountCash(account) {
+        const availableCash = account?.availableCash === undefined
+            ? Number(account?.cash) || 0
+            : Number(account.availableCash) || 0;
+        return availableCash + this.calculatePendingBuyAmount(account);
+    }
+
+    /**
      * 计算账户总市值
      * @param {Array} holdings - 持仓数组 [{code, shares}]
      * @param {Object} stockInfoCache - 股票信息缓存 {code: {price}}
@@ -20,13 +42,13 @@ export class Calculator {
 
     /**
      * 计算总资产
-     * @param {Array} accounts - 账户数组 [{cash, holdings}]
+     * @param {Array} accounts - 账户数组 [{availableCash, pendingBuyOrders, holdings}]
      * @param {Object} stockInfoCache - 股票信息缓存
      */
     static calculateTotalAssets(accounts, stockInfoCache) {
         return accounts.reduce((total, acc) => {
             const marketValue = this.calculateMarketValue(acc.holdings, stockInfoCache);
-            return total + (Number(acc.cash) || 0) + marketValue;
+            return total + this.calculateAccountCash(acc) + marketValue;
         }, 0);
     }
 

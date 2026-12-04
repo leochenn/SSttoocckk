@@ -26,6 +26,18 @@ describe('Calculator', () => {
         expect(total).toBe(4050);
     });
 
+    it('adds pending buy amounts to available cash', () => {
+        const account = {
+            availableCash: 1000,
+            pendingBuyOrders: [{ amount: 200 }, { amount: 300 }],
+            holdings: []
+        };
+
+        expect(Calculator.calculatePendingBuyAmount(account)).toBe(500);
+        expect(Calculator.calculateAccountCash(account)).toBe(1500);
+        expect(Calculator.calculateTotalAssets([account], mockStockInfo)).toBe(1500);
+    });
+
     it('should calculate profit and ratio correctly', () => {
         const { profit, ratio } = Calculator.calculateProfit(1100, 1000);
         expect(profit).toBe(100);
