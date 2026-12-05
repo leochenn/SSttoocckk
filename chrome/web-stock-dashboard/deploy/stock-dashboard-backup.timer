@@ -1,0 +1,11 @@
+[Unit]
+Description=Daily Stock Dashboard Backup at 03:30 Asia/Shanghai
+
+[Timer]
+OnCalendar=*-*-* 03:30:00 Asia/Shanghai
+Persistent=true
+RandomizedDelaySec=60
+Unit=stock-dashboard-backup.service
+
+[Install]
+WantedBy=timers.target

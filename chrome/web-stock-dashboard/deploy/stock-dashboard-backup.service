@@ -1,0 +1,19 @@
+[Unit]
+Description=Stock Dashboard Consistent Database Backup
+After=stock-dashboard.service
+
+[Service]
+Type=oneshot
+User=stockdashboard
+Group=stockdashboard
+WorkingDirectory=/opt/web-stock-dashboard
+Environment=STOCK_DATABASE=/var/lib/stock-dashboard/dashboard.db
+Environment=STOCK_BACKUP_DIR=/www/backups/stock-dashboard
+ExecStart=/opt/web-stock-dashboard/.venv/bin/python -m server.backup
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+# SQLite 只读连接也可能需要 WAL/SHM 锁文件；数据库通过 mode=ro 打开。
+ReadWritePaths=/var/lib/stock-dashboard /www/backups/stock-dashboard

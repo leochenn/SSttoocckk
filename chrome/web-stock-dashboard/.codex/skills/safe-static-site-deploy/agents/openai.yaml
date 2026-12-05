@@ -1,0 +1,4 @@
+interface:
+  display_name: "腾讯云通用项目发布"
+  short_description: "发布或更新腾讯云项目，固化服务器资料与安全边界，按变更风险验收"
+  default_prompt: "使用 $safe-static-site-deploy 将当前项目发布或更新到我的腾讯云服务器，按项目选择实现并验证结果。"

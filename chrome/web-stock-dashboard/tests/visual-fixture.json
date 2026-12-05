@@ -1,0 +1,7 @@
+{
+  "accounts": [{"id":"demo","name":"示例账户（虚构数据）","availableCash":50000,"pendingBuyOrders":[{"id":"pending-1","amount":10000}],"holdings":[{"symbol":"SH600036","code":"600036","market":"SH","name":"招商银行","shares":1000,"costAmount":30000},{"symbol":"SZ000001","code":"000001","market":"SZ","name":"平安银行","shares":2000,"costAmount":22000}]}],
+  "watchlist":[{"symbol":"SH600036","code":"600036","market":"SH","name":"招商银行","yearStartPrice":32}],
+  "settings":{"totalCost":100000,"yesterdayAssets":115000,"isPrivacyMode":false},
+  "ytdData":{"SH600036":32},"assetBreakdown":[],"holdingSnapshots":[],
+  "notes":"这是本机验证用虚构数据，不会上传服务器。"
+}

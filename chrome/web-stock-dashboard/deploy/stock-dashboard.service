@@ -1,0 +1,28 @@
+[Unit]
+Description=Personal Stock Dashboard
+After=network.target
+
+[Service]
+Type=simple
+User=stockdashboard
+Group=stockdashboard
+WorkingDirectory=/opt/web-stock-dashboard
+Environment=STOCK_DATABASE=/var/lib/stock-dashboard/dashboard.db
+Environment=STOCK_PUBLIC_ORIGIN=https://zenglei.site
+Environment=STOCK_COOKIE_SECURE=1
+Environment=STOCK_TRUST_PROXY=1
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/web-stock-dashboard/.venv/bin/python manage.py serve --port 8765
+Restart=on-failure
+RestartSec=5
+UMask=0077
+StateDirectory=stock-dashboard
+StateDirectoryMode=0700
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/stock-dashboard
+
+[Install]
+WantedBy=multi-user.target
