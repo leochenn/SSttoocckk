@@ -25,7 +25,7 @@ const state = {
   tab: null,
   dirty: false,
   busy: false,
-  private: false
+  private: true
 };
 let editorSubmit, refreshing = false,
   revealTimer, dragIndex = null;

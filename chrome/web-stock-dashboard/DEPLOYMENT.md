@@ -1,6 +1,6 @@
 # 投资看板生产部署记录
 
-状态：已上线。日期：2026-12-05（Asia/Shanghai）。发布标识：`20261205-223527`。
+状态：已上线。日期：2026-12-05（Asia/Shanghai）。首次发布标识：`20261205-223527`；当前更新标识：`20261205-overview-default-hidden`。
 
 ## 正式入口与目录
 
@@ -111,3 +111,11 @@ deploy/install-first-release.sh 和 deploy/activate-first-release.sh 仅用于�
 Nginx 只使用 /www/server/nginx/sbin/nginx 检查与重载，不使用系统 /usr/sbin/nginx 或 systemctl reload nginx。
 
 实际发布已经完成，不需要再次执行本文件中的首次安装流程。
+
+## 2026-12-05 概览默认隐藏更新
+
+仅更新 `/opt/web-stock-dashboard/public/assets/app.js` 和 `/opt/web-stock-dashboard/public/index.html`：首次打开看板时概览数值默认遮罩，按钮初始文案为“显示”。未修改数据库、依赖、Nginx 或服务配置；静态文件替换后无需重启服务。
+
+替换前确认线上两文件哈希与仓库原版一致。旧文件备份在 `/www/backups/stock-dashboard-release-20261205-overview-default-hidden/`，目录权限 0700；如需回滚，将其中的 `app.js` 和 `index.html` 分别恢复到上述原路径，核对备份哈希后再检查公网资源。数据库无需回退。
+
+更新后两个文件的 SHA-256 分别为 `71604750a9073efdb134ff5b347f3c054ea84e8e1ef5868cc8da6c059f2d5903` 和 `10e9bf88da5203938419b09f426215c847d542eaab6b0e7d1960132f0fc717b2`。公网 `app.js` 与部署文件哈希相同，包含 `private: true`；未登录看板跳转登录页，登录页 200，未登录 API 401，主站首页 200，应用服务 active。本地 7 项 Node 测试、`node --check` 与 `git diff --check` 通过。未使用生产账号登录进行页面内交互检查。
