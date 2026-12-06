@@ -27,13 +27,13 @@ export function overview(state) {
     s = state.data.settings;
   const profit = base => t.assets == null ? '—' : `${decimal(t.assets-base)} (${base>0?((t.assets/base-1)*100).toFixed(2):'0.00'}%)`;
   const cards = [
-    ['当前合计', money(t.assets), ''],
+    ['当前合计', t.assets == null ? '—' : String(Math.round(t.assets)), ''],
     ['上期合计', money(s.yesterdayAssets), 'yesterdayAssets'],
     ['当日变化', profit(s.yesterdayAssets), ''],
     ['年度变化', profit(s.totalCost), ''],
     ['基准合计', money(s.totalCost), 'totalCost']
   ];
-  return cards.map(([label, value, key]) => `<div class="summary-card"><span class="label">${label}</span><span class="value${key?' editable':''}" ${key?`contenteditable="${!state.private}" data-base="${key}" title="点击编辑"`:''}>${state.private?'******':value}</span></div>`).join('');
+  return cards.map(([label, value, key]) => `<div class="summary-card"><span class="label">${label}</span><span class="value${key?' editable':''}" ${label==='当前合计'?'data-copy-current title="双击复制"':''} ${key?`contenteditable="${!state.private}" data-base="${key}" title="点击编辑"`:''}>${state.private?'******':value}</span></div>`).join('');
 }
 export function navigation(state) {
   const accounts = state.data.accounts.map(a => `<button class="tab-link account-tab${state.tab===a.id?' active':''}" data-tab="${e(a.id)}"><span class="tab-name" contenteditable="${state.tab===a.id}" data-account-name="${e(a.id)}">${e(a.name)}</span><span class="tab-delete-btn" role="button" tabindex="0" aria-label="删除${e(a.name)}" data-action="delete-account" data-account="${e(a.id)}">×</span></button>`).join('');
@@ -70,7 +70,7 @@ export function totalView(state) {
   const rows = aggregate(t.rows).map(r => `<tr><td>${code(r.symbol)}</td><td>${e(r.name)}</td><td>${quantity(r.shares)}</td><td>${state.quotes[r.symbol]?Number(state.quotes[r.symbol].price.toFixed(3)):'—'}</td><td>${decimal(r.value)}</td><td>${ratio(r.value,t.assets)}</td></tr>`).join('');
   const breakdown = state.data.assetBreakdown.map((r, i) => `<tr><td contenteditable="true" class="editable-cell" data-adjust-description="${i}">${e(r.description)}</td><td contenteditable="true" class="editable-cell" data-adjust-amount="${i}">${money(r.amount)}</td><td>${btn('delete-adjustment','删除',`class="delete-btn" data-index="${i}"`)}</td></tr>`).join('');
   const val = n => state.private ? '******' : money(n);
-  return `<div class="total-summary-toolbar">${btn('summary','生成盘后总结','id="generate-daily-summary-btn"')}</div>` + table(['代码', '名称', '总数量', '当前值', '合计金额', '占比'], rows, 'total-holdings-table', totalRow('股票合计', t.stock, t.assets, 6) + totalRow('现金合计', t.cash, t.assets, 6)) + `<section class="asset-breakdown-section"><h3>调整明细</h3>${table(['说明','调整值','操作'],breakdown)}<form id="adjustment-form" class="actions">${field('description','','type="text" placeholder="输入说明，如：其他项目" aria-label="调整说明" required')}${field('amount','','type="number" step="0.01" placeholder="输入数值，负数表示扣减" aria-label="调整值" required')}<button type="submit">添加项目</button></form><div class="net-asset-summary"><div class="summary-row"><span class="label">合计金额:</span><span class="value">${val(t.assets)}</span></div><div class="summary-row"><span class="label">调整项目合计:</span><span class="value">${val(adjustment)}</span></div><div class="summary-row net-asset-row"><span class="label">最终合计:</span><span class="value">${val(t.net)}</span></div></div></section>`;
+  return `<div class="total-summary-toolbar">${btn('summary','生成盘后总结','id="generate-daily-summary-btn"')}</div>` + table(['代码', '名称', '总数量', '当前值', '合计金额', '占比'], rows, 'total-holdings-table', totalRow('股票合计', t.stock, t.assets, 6) + totalRow('现金合计', t.cash, t.assets, 6)) + `<section class="asset-breakdown-section"><h3>调整明细</h3>${table(['说明','调整值','操作'],breakdown)}<form id="adjustment-form" class="actions">${field('description','','type="text" placeholder="输入说明，如：其他项目" aria-label="调整说明" required')}${field('amount','','type="number" step="0.01" placeholder="输入数值，正数表示扣减" aria-label="调整值" required')}<button type="submit">添加项目</button></form><div class="net-asset-summary"><div class="summary-row"><span class="label">合计金额:</span><span class="value">${val(t.assets)}</span></div><div class="summary-row"><span class="label">调整项目合计:</span><span class="value">${val(adjustment)}</span></div><div class="summary-row net-asset-row"><span class="label">最终合计:</span><span class="value">${val(t.net)}</span></div></div></section>`;
 }
 export function calculatorView(state) {
   return `<div class="calculator-container"><div class="calc-section" id="calc-stock-selector"><label for="calc-stock-select">计算项目:</label><select id="calc-stock-select"><option value="">-- 请选择项目 --</option>${options(state)}</select><div class="price-display">当前值: <input type="number" id="calc-current-price" min="0" step="0.001" placeholder="0.00" aria-label="计算价格"> ${btn('reset-price','重置','title="重置为当前值"')}</div></div>` + [

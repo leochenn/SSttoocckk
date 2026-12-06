@@ -43,7 +43,7 @@ export function totals(data, quotes) {
     cash: cashTotal,
     cost,
     assets,
-    net: assets === null ? null : assets + data.assetBreakdown.reduce((sum, row) => sum + row.amount, 0)
+    net: assets === null ? null : assets - data.assetBreakdown.reduce((sum, row) => sum + row.amount, 0)
   };
 }
 export function aggregate(rows) {

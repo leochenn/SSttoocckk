@@ -24,7 +24,7 @@ const data = {
     }]
   }],
   assetBreakdown: [{
-    amount: -20
+    amount: 20
   }]
 };
 test('现金含冻结资金，调整不改变总资产与仓位分母', () => {
@@ -37,6 +37,7 @@ test('现金含冻结资金，调整不改变总资产与仓位分母', () => {
   assert.equal(result.assets, 270);
   assert.equal(result.net, 250);
   assert.equal(result.cost, 80);
+  assert.equal(totals({...data, assetBreakdown: [{amount: -20}]}, {SH600036: {price: 12}}).net, 290);
 });
 test('行情缺失使资产不可计算，不能默认为零', () => {
   const result = totals(data, {});

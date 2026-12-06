@@ -99,10 +99,12 @@ class ApiTest(unittest.TestCase):
 
     def test_snapshot_summary_and_repeat_settle(self):
         self.login()
+        self.data['assetBreakdown'] = [{'description': '调整', 'amount': 50}]
         self.save()
         first = self.send('POST', 'settle', {'revision': 1})
         self.assertEqual(first.status_code, 200)
         self.assertEqual(first.json['snapshot']['totalAssets'], 2200)
+        self.assertEqual(first.json['snapshot']['netAssets'], 2150)
         self.assertEqual(first.json['data']['settings']['yesterdayAssets'], 2200)
         second = self.send('POST', 'settle', {'revision': 2})
         self.assertEqual(second.status_code, 200)

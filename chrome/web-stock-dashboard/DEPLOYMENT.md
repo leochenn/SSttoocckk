@@ -1,6 +1,6 @@
 # 投资看板生产部署记录
 
-状态：已上线。日期：2026-12-05（Asia/Shanghai）。首次发布标识：`20261205-223527`；当前更新标识：`20261205-overview-default-hidden`。
+状态：已上线。日期：2026-12-05（Asia/Shanghai）。首次发布标识：`20261205-223527`；当前更新标识：`20261206-amount-display`。
 
 ## 正式入口与目录
 
@@ -119,3 +119,11 @@ Nginx 只使用 /www/server/nginx/sbin/nginx 检查与重载，不使用系统 /
 替换前确认线上两文件哈希与仓库原版一致。旧文件备份在 `/www/backups/stock-dashboard-release-20261205-overview-default-hidden/`，目录权限 0700；如需回滚，将其中的 `app.js` 和 `index.html` 分别恢复到上述原路径，核对备份哈希后再检查公网资源。数据库无需回退。
 
 更新后两个文件的 SHA-256 分别为 `71604750a9073efdb134ff5b347f3c054ea84e8e1ef5868cc8da6c059f2d5903` 和 `10e9bf88da5203938419b09f426215c847d542eaab6b0e7d1960132f0fc717b2`。公网 `app.js` 与部署文件哈希相同，包含 `private: true`；未登录看板跳转登录页，登录页 200，未登录 API 401，主站首页 200，应用服务 active。本地 7 项 Node 测试、`node --check` 与 `git diff --check` 通过。未使用生产账号登录进行页面内交互检查。
+
+## 2026-12-06 金额显示与调整规则更新
+
+发布标识：`20261206-amount-display`。本次更新 `/opt/web-stock-dashboard/public/assets/` 中的 `app.js`、`views.js`、`model.js`、`style.css`，以及 `/opt/web-stock-dashboard/server/domain.py`。当前合计显示并双击复制无分隔符整数；最终合计改为合计金额减调整项目合计；汇总页三项金额在隐私模式下逐项悬停显示。新快照使用同一扣减规则。现有历史快照和组合数据没有重写。
+
+替换前确认线上五个文件与仓库基线 SHA-256 一致。旧文件和 `old.sha256`、`new.sha256` 保存在 `/www/backups/stock-dashboard-release-20261206-amount-display/`，目录权限 0700；两份清单均已逐文件校验。回滚时以旧文件覆盖对应路径并重启 `stock-dashboard.service`，无需回退数据库。发布时只重启该项目服务，未修改依赖、Nginx 或其他服务。
+
+本地 8 项 Node 测试、12 项 Python 测试、`node --check` 与 `git diff --check` 通过。本地虚构数据页面验证了双击复制、隐私遮罩和逐项悬停显示，正数 50 的调整使最终合计由 120,000.00 变为 119,950.00。线上四个前端资源与发布包 SHA-256 一致，部署目录五个文件与 `new.sha256` 一致，应用服务 active；未登录看板 302、登录页 200、未登录 API 401、主站首页 200。未使用生产账号登录做页面内交互。

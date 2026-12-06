@@ -192,6 +192,11 @@ main {
   line-height: 1.35
 }
 
+.summary-card [data-copy-current] {
+  cursor: copy;
+  user-select: none;
+}
+
 .value.editable {
   outline: none;
   border-bottom: 1px dashed rgba(0, 0, 0, .2);
@@ -583,6 +588,11 @@ textarea:focus {
   font-size: 14px;
   font-weight: 500;
   line-height: 1.35
+}
+
+.summary-row.privacy-revealed {
+  background: #fbfdff;
+  box-shadow: inset 0 -2px 0 rgba(85, 112, 138, .28)
 }
 
 .net-asset-row {

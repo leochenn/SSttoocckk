@@ -122,7 +122,7 @@ def valuation(data, quotes):
     stock = sum(h['marketValue'] for h in holdings)
     adjustments = sum(x['amount'] for x in data['assetBreakdown'])
     return {'totalAssets': round(cash + stock, 2), 'cash': round(cash, 2),
-            'stockValue': round(stock, 2), 'netAssets': round(cash + stock + adjustments, 2),
+            'stockValue': round(stock, 2), 'netAssets': round(cash + stock - adjustments, 2),
             'holdings': sorted(holdings, key=lambda h: -h['marketValue'])}
 
 

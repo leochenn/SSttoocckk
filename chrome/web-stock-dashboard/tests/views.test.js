@@ -59,6 +59,21 @@ test('概览五列、原标签顺序和转义保留', () => {
     private: true
   }).includes('******'));
 });
+test('当前合计显示无分隔符整数，汇总遵循扣减规则并保留隐私遮罩', () => {
+  const sample = {
+    ...state,
+    data: {
+      ...state.data,
+      accounts: [{...state.data.accounts[0], availableCash: 1611400.20, pendingBuyOrders: [{amount: 10}]}],
+      assetBreakdown: [{description: '调整', amount: 50}]
+    }
+  };
+  assert.match(overview(sample), /data-copy-current[^>]*>1611510<\/span>/);
+  const html = totalView(sample);
+  assert.match(html, /合计金额:<\/span><span class="value">1,611,510\.20/);
+  assert.match(html, /最终合计:<\/span><span class="value">1,611,460\.20/);
+  assert.equal((totalView({...sample, private: true}).match(/\*\*\*\*\*\*/g) || []).length, 3);
+});
 test('账户沿用七列及独立现金/合计表，自选不包含插件控件', () => {
   const html = accountView(state, state.data.accounts[0]);
   assert.equal((html.match(/<th>/g) || []).length, 7);

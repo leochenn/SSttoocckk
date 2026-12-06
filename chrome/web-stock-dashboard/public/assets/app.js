@@ -241,7 +241,7 @@ function syncNetValues() {
   const t = totals(state.data, state.quotes),
     adjustment = state.data.assetBreakdown.reduce((sum, row) => sum + row.amount, 0);
   document.querySelectorAll('.net-asset-summary .value').forEach((node, index) => {
-    node.textContent = state.private ? '******' : money([t.assets, adjustment, t.net][index]);
+    node.textContent = state.private && !node.closest('.summary-row').classList.contains('privacy-revealed') ? '******' : money([t.assets, adjustment, t.net][index]);
   });
 }
 
@@ -563,6 +563,30 @@ $('#overview').addEventListener('pointerout', event => {
     card.querySelector('.value').textContent = '******';
     card.classList.remove('privacy-revealed');
   }
+});
+$('#overview').addEventListener('dblclick', async event => {
+  const node = event.target.closest('[data-copy-current]');
+  if (!node || node.textContent === '******') return;
+  const value = totals(state.data, state.quotes).assets;
+  if (value == null) return;
+  try {
+    await navigator.clipboard.writeText(String(Math.round(value)));
+    message('当前合计已复制');
+  } catch {
+    message('复制失败，请手动复制数值');
+  }
+});
+$('#content').addEventListener('pointerover', event => {
+  const row = event.target.closest('.net-asset-summary .summary-row');
+  if (!state.private || !row || row.contains(event.relatedTarget)) return;
+  row.classList.add('privacy-revealed');
+  syncNetValues();
+});
+$('#content').addEventListener('pointerout', event => {
+  const row = event.target.closest('.net-asset-summary .summary-row');
+  if (!state.private || !row || row.contains(event.relatedTarget)) return;
+  row.classList.remove('privacy-revealed');
+  syncNetValues();
 });
 window.addEventListener('blur', () => {
   if (revealTimer) {
